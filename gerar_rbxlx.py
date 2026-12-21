@@ -59,7 +59,8 @@ def p_udim2(name, xs, xo, ys, yo):
 # Cobblestone 880, Neon 288, Glass 1568, ForceField 1584, Grass 1280,
 # Sand 1296, Ice 1536, Water 2048
 MAT = dict(plastic=256, smooth=272, neon=288, wood=512, planks=528, marble=784,
-           slate=800, concrete=816, brick=848, cobble=880, grass=1280, sand=1296, ice=1536)
+           slate=800, concrete=816, brick=848, cobble=880, grass=1280, sand=1296, ice=1536,
+           granite=832, pebble=864, glass=1568)
 
 SHAPE = {"ball": 0, "block": 1, "cylinder": 2}  # Enum.PartType (v1: trocado, chao/parede viravam esfera)
 
@@ -93,7 +94,162 @@ def sign(text, color=(255, 255, 255), studs=(9, 2.2), offset=(0, 4, 0)):
         p_bool("AlwaysOnTop", False), p_float("MaxDistance", 75),
         p_float("LightInfluence", 0)], [label])
 
-def house(x, z, ry, wall, roof):
+def luz(color=(255, 205, 130), brightness=1.1, range_=22):
+    return Item("PointLight", "Luz", [p_color("Color", color),
+                p_float("Brightness", brightness), p_float("Range", range_),
+                p_bool("Shadows", False)])
+
+def particulas(color_rate=14):
+    return Item("ParticleEmitter", "Particulas", [
+        p_float("Rate", color_rate), p_bool("Enabled", True),
+        p_float("LightEmission", 0.8), p_float("LightInfluence", 0),
+        p_float("ZOffset", 0.5)])
+
+def caixa(nome, size, pos, color, mat="smooth", ry=0, rz=0, collide=True, transparency=0, children=None):
+    return part(nome, size, pos, color, mat, ry=ry, rz=rz, collide=collide,
+                transparency=transparency, children=children)
+
+def cilindro_v(nome, diametro, altura, pos, color, mat="smooth", collide=True, transparency=0, children=None):
+    return disc(nome, diametro, altura, pos, color, mat, collide=collide,
+                transparency=transparency, children=children)
+
+def rot_local(x, z, ry, lx, lz):
+    """Ponto local (lx,lz) girado por ry em volta de (x,z). Frente da casa = -Z local."""
+    return (x + lx * math.cos(ry) + lz * math.sin(ry),
+            z - lx * math.sin(ry) + lz * math.cos(ry))
+
+def lampiao(x, z):
+    return Item("Model", "Lampiao", [], [
+        caixa("Base", (1.6, 0.8, 1.6), (x, 0.4, z), (70, 68, 80), "slate"),
+        caixa("Poste", (0.55, 8.4, 0.55), (x, 4.6, z), (55, 52, 64), "slate"),
+        caixa("Braco", (2.2, 0.4, 0.4), (x, 8.9, z), (55, 52, 64), "slate"),
+        part("Globo", (1.7, 1.7, 1.7), (x, 8.2, z), (255, 214, 130), "neon",
+             shape="ball", collide=False, children=[luz()]),
+        part("Chapeu", (2.4, 1.0, 2.4), (x, 9.4, z), (70, 66, 92), "slate", shape="ball"),
+    ])
+
+def banco(x, z, ry=0):
+    g = [caixa("Assento", (6, 0.5, 1.8), (x, 1.7, z), (140, 100, 62), "planks", ry=ry)]
+    bx, bz = rot_local(x, z, ry, 0, 0.95)
+    g.append(caixa("Encosto", (6, 1.8, 0.4), (bx, 2.9, bz), (140, 100, 62), "planks", ry=ry))
+    for sgn in (-1, 1):
+        px, pz = rot_local(x, z, ry, 2.5 * sgn, 0)
+        g.append(caixa("Pe", (0.6, 1.7, 1.6), (px, 0.85, pz), (90, 64, 42), "wood", ry=ry))
+    return Item("Model", "Banco", [], g)
+
+def barril(x, z):
+    return Item("Model", "Barril", [], [
+        cilindro_v("Corpo", 2.6, 3.4, (x, 1.7, z), (138, 96, 58), "planks"),
+        cilindro_v("Aro1", 2.75, 0.35, (x, 0.8, z), (70, 66, 74), "slate", collide=False),
+        cilindro_v("Aro2", 2.75, 0.35, (x, 2.7, z), (70, 66, 74), "slate", collide=False),
+    ])
+
+def caixa_madeira(x, z, ry=0, s=3.0):
+    return Item("Model", "Caixa", [], [
+        caixa("Corpo", (s, s, s), (x, s / 2, z), (168, 128, 82), "planks", ry=ry),
+        caixa("Tampa", (s + 0.25, 0.35, s + 0.25), (x, s + 0.15, z), (140, 104, 64), "wood", ry=ry),
+    ])
+
+def banca_mercado(x, z, ry, cor_toldo, nome="Mercado"):
+    g = [caixa("Balcao", (10, 2.6, 5), (x, 1.3, z), (150, 108, 68), "planks", ry=ry)]
+    for sx, sz in ((-4.6, -2.6), (4.6, -2.6), (-4.6, 2.6), (4.6, 2.6)):
+        px, pz = rot_local(x, z, ry, sx, sz)
+        g.append(caixa("Poste", (0.55, 7.6, 0.55), (px, 3.8, pz), (105, 74, 46), "wood", ry=ry))
+    for i in range(5):
+        lx = -4.4 + i * 2.2
+        px, pz = rot_local(x, z, ry, lx, 0)
+        cor = cor_toldo if i % 2 == 0 else (246, 240, 228)
+        g.append(caixa("Toldo", (2.25, 0.35, 7.6), (px, 7.9, pz), cor, "smooth", ry=ry, collide=False))
+    # mercadorias coloridas sobre o balcao
+    cores = [(230, 90, 70), (245, 180, 70), (110, 190, 90), (150, 100, 220), (240, 120, 160)]
+    for i, cor in enumerate(cores):
+        px, pz = rot_local(x, z, ry, -3.6 + i * 1.8, -1.2)
+        g.append(part("Mercadoria", (1.25, 1.25, 1.25), (px, 3.25, pz), cor, "smooth", shape="ball", collide=False))
+    px, pz = rot_local(x, z, ry, 0, -3.1)
+    g.append(caixa("PlacaBanca", (0.4, 3.4, 0.4), (px, 5.4, pz), (105, 74, 46), "wood", ry=ry,
+                   children=[sign(nome, (255, 240, 200), (7.5, 1.8), (0, 1.6, 0))]))
+    return Item("Model", "BancaMercado", [], g)
+
+def cerca_run(x1, z1, x2, z2, cor=(132, 96, 60)):
+    """Cerca de madeira entre dois pontos (postes + 2 travessas)."""
+    dist = math.hypot(x2 - x1, z2 - z1)
+    ry = math.atan2(x2 - x1, z2 - z1) + math.pi / 2
+    g = []
+    n = max(1, int(dist // 6))
+    for i in range(n + 1):
+        t = i / n
+        g.append(caixa("PosteCerca", (0.55, 3.2, 0.55),
+                       (x1 + (x2 - x1) * t, 1.6, z1 + (z2 - z1) * t), cor, "wood"))
+    mx, mz = (x1 + x2) / 2, (z1 + z2) / 2
+    for y in (1.1, 2.4):
+        g.append(caixa("Travessa", (dist, 0.45, 0.3), (mx, y, mz), cor, "planks", ry=ry, collide=False))
+    return Item("Model", "Cerca", [], g)
+
+def muro_run(x1, z1, x2, z2, altura=13):
+    dist = math.hypot(x2 - x1, z2 - z1)
+    ry = math.atan2(x2 - x1, z2 - z1) + math.pi / 2
+    mx, mz = (x1 + x2) / 2, (z1 + z2) / 2
+    g = [caixa("Muro", (dist, altura, 3.2), (mx, altura / 2, mz), (168, 158, 148), "brick", ry=ry),
+         caixa("TopoMuro", (dist, 1.4, 4.4), (mx, altura + 0.7, mz), (140, 130, 122), "slate", ry=ry)]
+    n = max(1, int(dist // 9))
+    for i in range(n + 1):
+        t = i / n
+        g.append(caixa("Ameia", (3.4, 2.6, 4.2),
+                       (x1 + (x2 - x1) * t, altura + 2.6, z1 + (z2 - z1) * t),
+                       (150, 140, 132), "brick", ry=ry))
+    return Item("Model", "Muralha", [], g)
+
+def torre(x, z, altura=30, cor_telhado=(96, 84, 150), nome="Torre"):
+    g = [cilindro_v("Corpo", 15, altura, (x, altura / 2, z), (178, 168, 156), "brick"),
+         cilindro_v("Varanda", 18.5, 2.2, (x, altura + 1, z), (150, 140, 130), "slate"),
+         part("TelhadoCone", (altura * 0.55, 13, 13), (x, altura + 8.5, z), cor_telhado,
+              "slate", shape="cylinder", rz=math.pi / 2)]
+    # janelinhas brilhantes em volta
+    for i in range(6):
+        a = i * math.pi / 3
+        g.append(caixa("JanelaTorre", (1.8, 3.2, 0.4),
+                       (x + math.sin(a) * 7.6, altura * 0.68, z + math.cos(a) * 7.6),
+                       (255, 220, 140), "neon", ry=a, collide=False))
+    g.append(caixa("PortaTorre", (4, 7, 0.5), (x, 3.5, z - 7.6), (105, 72, 44), "wood"))
+    g.append(part("CristalTorre", (2.4, 2.4, 2.4), (x, altura + altura * 0.28 + 2.5, z),
+                  (255, 214, 130), "neon", shape="ball", collide=False, children=[luz(range_=30)]))
+    return Item("Model", nome, [], g)
+
+def arbusto(x, z, cor=(70, 150, 80), s=1.0):
+    return Item("Model", "Arbusto", [], [
+        part("Folha1", (3.6*s, 2.8*s, 3.6*s), (x, 1.3*s, z), cor, "grass", shape="ball"),
+        part("Folha2", (2.6*s, 2.2*s, 2.6*s), (x + 1.6*s, 1.8*s, z + 0.8*s), cor, "grass", shape="ball"),
+    ])
+
+def flores(x, z):
+    g = []
+    cores = [(240, 110, 150), (250, 210, 90), (170, 130, 240), (245, 245, 245)]
+    for i in range(6):
+        dx = ((i * 37) % 7) - 3
+        dz = ((i * 53) % 7) - 3
+        g.append(caixa("Caule", (0.22, 1.1, 0.22), (x + dx, 0.55, z + dz), (70, 150, 80), "grass", collide=False))
+        g.append(part("Flor", (0.85, 0.85, 0.85), (x + dx, 1.3, z + dz), cores[i % 4], "neon",
+                      shape="ball", collide=False))
+    return Item("Model", "Flores", [], g)
+
+def pedra(x, z, s=4.0):
+    return part("Pedra", (s, s * 0.75, s * 0.9), (x, s * 0.32, z), (140, 140, 148), "granite", shape="ball")
+
+def pinheiro(x, z, cor=(46, 110, 70), s=1.0):
+    g = [cilindro_v("Tronco", 1.7*s, 6*s, (x, 3*s, z), (100, 68, 44), "wood")]
+    for i, (d, y) in enumerate(((11, 8), (8.5, 12), (5.5, 16))):
+        g.append(part("CopaPinheiro", (7*s, d*s, d*s), (x, y*s, z), cor, "grass",
+                      shape="cylinder", rz=math.pi / 2))
+    return Item("Model", "Pinheiro", [], g)
+
+def placa_rua(x, z, texto, ry=0):
+    return Item("Model", "PlacaRua", [], [
+        caixa("Poste", (0.5, 6.4, 0.5), (x, 3.2, z), (105, 74, 46), "wood"),
+        caixa("Tabua", (6.4, 1.7, 0.35), (x, 5.9, z), (150, 108, 68), "planks", ry=ry,
+              children=[sign(texto, (255, 244, 210), (7, 1.7), (0, 0.4, 0))]),
+    ])
+
+def house(x, z, ry, wall, roof, nome=None):
     g = []
     g.append(part("Fundacao", (18, 1.2, 16), (x, 0.6, z), (150, 145, 140), "concrete", ry=ry))
     # corpo, telhado (2 wedges), porta, janelas, chamine
@@ -112,7 +268,22 @@ def house(x, z, ry, wall, roof):
         g.append(part("Janela", (2.6, 2.6, 0.35), (x + dx + lx, 6, z + dz + lz),
                       (255, 220, 130), "neon", ry=ry, collide=False))
     g.append(part("Chamine", (2, 5, 2), (x + 4, 14, z + 2), (140, 90, 80), "brick", ry=ry))
-    return Item("Model", "Casa", [], g)
+    # vigas de madeira na fachada + degrau + floreiras (detalhe medieval)
+    for lx in (-7.6, 0, 7.6):
+        px, pz = rot_local(x, z, ry, lx, -7.15)
+        g.append(caixa("Viga", (0.8, 10, 0.5), (px, 5.6, pz), (105, 72, 44), "wood", ry=ry, collide=False))
+    px, pz = rot_local(x, z, ry, 0, -8.2)
+    g.append(caixa("Degrau", (5, 0.7, 2.4), (px, 0.35, pz), (160, 152, 142), "concrete", ry=ry))
+    for sgn in (-1, 1):
+        px, pz = rot_local(x, z, ry, 4.5 * sgn, -7.6)
+        g.append(caixa("Floreira", (3.2, 0.9, 1.1), (px, 4.2, pz), (130, 88, 54), "wood", ry=ry, collide=False))
+        g.append(part("FloresJanela", (2.8, 1.1, 0.9), (px, 5.0, pz), (235, 120, 160), "grass",
+                      shape="ball", collide=False))
+    if nome:
+        px, pz = rot_local(x, z, ry, 0, -7.8)
+        g.append(caixa("Letreiro", (0.4, 4.6, 0.4), (px, 8.6, pz), (105, 72, 44), "wood", ry=ry,
+                       children=[sign(nome, (255, 238, 190), (8.5, 2.0), (0, 1.4, 0))]))
+    return Item("Model", nome or "Casa", [], g)
 
 def tree(x, z, leaf=(62, 140, 70), s=1.0):
     return Item("Model", "Arvore", [], [
@@ -122,40 +293,326 @@ def tree(x, z, leaf=(62, 140, 70), s=1.0):
     ])
 
 def portal(name, x, z, color, text, ry=0):
-    children = [sign(text, color, (10, 2.4), (0, 2.2, 0))]
-    items = [
-        part("PilarE", (1.6, 13, 1.6), (x - 4.5*math.cos(ry), 6.5, z + 4.5*math.sin(ry)), (70, 66, 92), "slate", ry=ry),
-        part("PilarD", (1.6, 13, 1.6), (x + 4.5*math.cos(ry), 6.5, z - 4.5*math.sin(ry)), (70, 66, 92), "slate", ry=ry),
-        part("Topo", (11, 1.8, 2), (x, 13.5, z), (70, 66, 92), "slate", ry=ry),
-        part(name, (7.5, 12, 0.6), (x, 6, z), color, "neon", ry=ry, collide=False, transparency=0.35, children=children),
-    ]
-    return Item("Model", "Portal_" + name, [], items)
+    # portal grande: escada, pilares de pedra empilhados, arco, redemoinho
+    # brilhante com particulas + luz, cristais e estandartes laterais.
+    # A parte com o nome do portal (PortalGelo etc.) continua sendo a que
+    # o servidor usa pra teleportar (CanTouch, sem colisao).
+    g = []
+    for i, (larg, prof) in enumerate(((17, 9), (14.5, 7), (12, 5))):
+        g.append(caixa("DegrauPortal", (larg, 0.8, prof), (x, 0.4 + i * 0.8, z),
+                       (158, 150, 160), "cobble", ry=ry))
+    for sgn in (-1, 1):
+        px, pz = rot_local(x, z, ry, 5.6 * sgn, 0)
+        for nivel in range(4):
+            g.append(caixa("PilarPortal", (2.7 - nivel * 0.18, 3.6, 2.7 - nivel * 0.18),
+                           (px, 3.4 + nivel * 3.6, pz), (92, 86, 112), "slate", ry=ry))
+        g.append(caixa("Capitel", (3.6, 1.2, 3.6), (px, 17.6, pz), (120, 112, 140), "marble", ry=ry))
+        # estandarte colorido pendurado no pilar
+        bx, bz = rot_local(x, z, ry, 5.6 * sgn, -1.9)
+        g.append(caixa("Estandarte", (2.0, 6.5, 0.3), (bx, 12.6, bz), color, "smooth", ry=ry, collide=False))
+        g.append(part("CristalPilar", (1.5, 1.5, 1.5), (px, 19.1, pz), color, "neon",
+                      shape="ball", collide=False, children=[luz(color, 1.2, 26)]))
+    g.append(caixa("ArcoPortal", (15.5, 2.4, 3.4), (x, 18.9, z), (92, 86, 112), "slate", ry=ry))
+    g.append(caixa("ArcoPortal2", (11, 1.8, 3.0), (x, 20.9, z), (120, 112, 140), "marble", ry=ry))
+    g.append(part("CristalArco", (2.6, 2.6, 2.6), (x, 23.2, z), color, "neon", shape="ball",
+                  collide=False, children=[luz(color, 1.6, 34), particulas(10)]))
+    # redemoinho: disco fino atras + a parte de teleporte na frente
+    g.append(part("Redemoinho", (0.5, 11.5, 11.5), (x, 9.2, z), color, "neon", shape="cylinder",
+                  ry=ry, collide=False, transparency=0.45))
+    children = [sign(text, color, (10, 2.4), (0, 6.4, 0)),
+                luz(color, 1.5, 30), particulas(18)]
+    g.append(part(name, (8.6, 14.5, 0.7), (x, 9.2, z), color, "neon", ry=ry,
+                  collide=False, transparency=0.32, children=children))
+    return Item("Model", "Portal_" + name, [], g)
 
-def island(cx, ground, accent, name, portal_color, deco):
+def island(cx, ground, accent, name, portal_color, deco, tema="gelo"):
     items = [
-        part("Plataforma", (130, 4, 130), (cx, 0, 0), ground, "smooth"),
-        part("Borda", (134, 2, 134), (cx, -2.4, 0), accent, "slate"),
-        disc("PracaIlha", 30, 0.6, (cx, 2.3, 30), accent, "cobble"),
-        portal("PortalVoltar", cx, 52, portal_color, "Voltar para a Vila"),
+        part("Plataforma", (150, 4, 150), (cx, 0, 0), ground, "smooth"),
+        part("Borda", (156, 3, 156), (cx, -2.8, 0), accent, "slate"),
+        disc("PracaIlha", 34, 0.6, (cx, 2.3, 34), accent, "cobble"),
+        caixa("EstradaIlha", (13, 0.5, 95), (cx, 2.25, -8), accent, "cobble"),
+        caixa("EstradaIlhaLateral", (95, 0.5, 11), (cx, 2.25, -30), accent, "cobble"),
+        portal("PortalVoltar", cx, 56, portal_color, "Voltar para a Vila"),
     ]
-    # placa da ilha
-    items.append(part("Totem", (2, 10, 2), (cx - 12, 7, 38), accent, "slate",
+    items.append(part("Totem", (2, 10, 2), (cx - 13, 7, 42), accent, "slate",
                       children=[sign(name, (255, 255, 255), (11, 2.6), (0, 2.4, 0))]))
-    # decoracoes tematicas: cones/cristais
-    spots = [(-45, -40), (45, -45), (-50, 10), (50, 5), (-25, -55), (25, -55), (0, -45)]
-    for i, (dx, dz) in enumerate(spots):
-        h = 10 + (i % 3) * 5
-        items.append(part("Decoracao", (h, 6, 6), (cx + dx, 2 + h/2, dz), deco, "smooth",
-                          shape="cylinder", rz=math.pi/2))
-        items.append(part("Ponta", (3.5, 3.5, 3.5), (cx + dx, 2 + h + 1.5, dz), accent, "neon", shape="ball", collide=False))
-    for dx, dz in [(-38, 38), (38, 38), (-55, -15), (55, -20)]:
-        items.append(tree(cx + dx, dz, deco, 0.9))
+    # lampioes/tochas ao longo da estrada da ilha
+    for dx, dz in [(-9, 20), (9, 20), (-9, -12), (9, -12), (-9, -44), (9, -44)]:
+        items.append(lampiao(cx + dx, dz))
+    spots = [(-52, -48), (52, -52), (-58, 12), (58, 6), (-30, -62), (30, -62), (-58, -28), (58, -34)]
+    if tema == "gelo":
+        # cristais de gelo + pinheiros nevados + boneco de neve
+        for i, (dx, dz) in enumerate(spots):
+            h = 12 + (i % 3) * 6
+            items.append(part("CristalGelo", (h, 5.5, 5.5), (cx + dx, 2 + h / 2, dz), deco, "ice",
+                              shape="cylinder", rz=math.pi / 2))
+            items.append(part("PontaGelo", (3.2, 3.2, 3.2), (cx + dx, 2 + h + 1.4, dz),
+                              (190, 235, 255), "neon", shape="ball", collide=False))
+        for dx, dz in [(-42, 34), (42, 34), (-62, -8), (62, -16), (-24, 58), (24, 58)]:
+            items.append(pinheiro(cx + dx, dz, (120, 190, 205), 1.05))
+        items.append(Item("Model", "BonecoNeve", [], [
+            part("CorpoNeve", (5, 5, 5), (cx + 16, 4.4, 40), (248, 250, 252), "smooth", shape="ball"),
+            part("CabecaNeve", (3.4, 3.4, 3.4), (cx + 16, 8.4, 40), (248, 250, 252), "smooth", shape="ball"),
+            caixa("Nariz", (0.5, 0.5, 2.2), (cx + 16, 8.4, 37.6), (245, 130, 50), "smooth", collide=False),
+        ]))
+        items.append(disc("LagoGelo", 30, 0.6, (cx - 40, 2.3, -6), (170, 225, 250), "ice", collide=False, transparency=0.15))
+    elif tema == "vulcao":
+        # pedras de lava, tochas, fissuras brilhantes
+        for i, (dx, dz) in enumerate(spots):
+            h = 10 + (i % 3) * 5
+            items.append(pedra(cx + dx, dz, 7 + (i % 3) * 2))
+            items.append(part("Brasa", (3, 3, 3), (cx + dx, 2 + h * 0.55, dz),
+                              (255, 120, 45), "neon", shape="ball", collide=False,
+                              children=[luz((255, 130, 60), 1.2, 24), particulas(8)]))
+        for dx, dz in [(-40, 36), (40, 36), (-60, -6), (60, -14)]:
+            items.append(pinheiro(cx + dx, dz, (90, 66, 58), 0.95))
+        for dx, dz in [(-32, -18), (30, -26), (0, -6), (-52, 22), (52, 26)]:
+            items.append(disc("Lava", 19, 0.7, (cx + dx, 2.35, dz), (255, 95, 30), "neon",
+                              collide=False, children=[luz((255, 110, 45), 1.0, 26)]))
+        items.append(caixa("PonteLava", (7, 1, 30), (cx, 3.0, -16), (120, 92, 72), "planks"))
+    else:  # sombria: arvores mortas, tumulos, cristais roxos, neblina de particulas
+        for i, (dx, dz) in enumerate(spots):
+            h = 12 + (i % 3) * 5
+            items.append(part("CristalSombrio", (h, 5, 5), (cx + dx, 2 + h / 2, dz), deco, "slate",
+                              shape="cylinder", rz=math.pi / 2))
+            items.append(part("PontaSombria", (3.4, 3.4, 3.4), (cx + dx, 2 + h + 1.5, dz),
+                              (185, 130, 255), "neon", shape="ball", collide=False,
+                              children=[luz((160, 105, 255), 1.1, 24), particulas(7)]))
+        for dx, dz in [(-42, 34), (42, 34), (-62, -8), (62, -16), (-24, 58), (24, 58)]:
+            items.append(pinheiro(cx + dx, dz, (74, 58, 104), 1.0))
+        for i, (dx, dz) in enumerate([(-36, -44), (-26, -50), (36, -46), (46, -40), (-48, 18), (48, 20)]):
+            items.append(caixa("Tumulo", (3.2, 4.6, 0.8), (cx + dx, 4.2, dz), (150, 148, 162),
+                               "granite", ry=math.radians(i * 17)))
+            items.append(caixa("BaseTumulo", (4.2, 1.0, 2.6), (cx + dx, 2.5, dz), (120, 118, 134), "slate"))
+        items.append(disc("LagoSombrio", 28, 0.6, (cx + 40, 2.3, -4), (96, 70, 150), "neon",
+                          collide=False, transparency=0.35))
     return Item("Model", name.replace(" ", "_"), [], items)
+
+def rua(items, x, z, larg, comp, ry=0, cor=(176, 162, 142), mat="cobble", nome="Rua"):
+    items.append(caixa(nome, (larg, 0.55, comp), (x, 0.28, z), cor, mat, ry=ry))
+    # meios-fios dos dois lados
+    for sgn in (-1, 1):
+        px, pz = rot_local(x, z, ry, (larg / 2 + 0.7) * sgn, 0)
+        items.append(caixa("MeioFio", (1.3, 0.9, comp), (px, 0.45, pz), (150, 144, 136), "concrete", ry=ry))
+
+def faixa_pedestre(items, x, z, ry=0):
+    for i in range(5):
+        px, pz = rot_local(x, z, ry, -6 + i * 3, 0)
+        items.append(caixa("Faixa", (1.7, 0.62, 7), (px, 0.32, pz), (242, 240, 232), "smooth", ry=ry, collide=False))
+
+def carroca(x, z, ry=0):
+    g = [caixa("Cacamba", (7, 2.2, 4.4), (x, 3.0, z), (150, 108, 68), "planks", ry=ry)]
+    for sx, sz in ((-2.6, -2.5), (2.6, -2.5), (-2.6, 2.5), (2.6, 2.5)):
+        px, pz = rot_local(x, z, ry, sx, sz)
+        g.append(part("Roda", (0.7, 3.2, 3.2), (px, 1.6, pz), (96, 66, 42), "wood",
+                      shape="cylinder", ry=ry))
+    for sgn in (-1, 1):
+        px, pz = rot_local(x, z, ry, 5.6, 1.4 * sgn)
+        g.append(caixa("Vara", (4.6, 0.45, 0.45), (px, 2.2, pz), (105, 74, 46), "wood", ry=ry))
+    g.append(part("Feno", (4.6, 2.6, 3.6), (x, 5.2, z), (232, 196, 105), "grass", shape="ball"))
+    return Item("Model", "Carroca", [], g)
+
+def build_vila_extra(items):
+    # ---------- ruas e estradas ----------
+    rua(items, -96, 0, 15, 128, ry=math.pi / 2, nome="RuaOeste")    # leste-oeste
+    rua(items, 96, 0, 15, 128, ry=math.pi / 2, nome="RuaLeste")
+    rua(items, 0, -92, 15, 118, nome="EstradaNorte")                 # praca -> campo
+    rua(items, 0, 82, 15, 96, nome="EstradaPortais")                 # praca -> portais/portao
+    rua(items, -64, 48, 11, 76, ry=math.pi / 2, cor=(190, 168, 130), mat="sand", nome="RuaMercado")
+    rua(items, 64, 48, 11, 76, ry=math.pi / 2, cor=(190, 168, 130), mat="sand", nome="RuaMercado2")
+    rua(items, -64, -48, 11, 76, ry=math.pi / 2, cor=(190, 168, 130), mat="sand", nome="RuaTaverna")
+    rua(items, 64, -48, 11, 76, ry=math.pi / 2, cor=(190, 168, 130), mat="sand", nome="RuaFerraria")
+    # anel da praca
+    items.append(disc("AnelPraca", 70, 0.5, (0, 0.22, 0), (168, 154, 134), "cobble"))
+    items.append(disc("PracaCentro", 58, 0.62, (0, 0.34, 0), (200, 186, 162), "cobble"))
+    for x, z, ry in ((-38, 0, 0), (38, 0, 0), (0, -38, math.pi / 2), (0, 38, math.pi / 2)):
+        faixa_pedestre(items, x, z, ry)
+    items.append(placa_rua(13, -36, "Campo de Monstros"))
+    items.append(placa_rua(13, 40, "Estrada dos Portais"))
+    items.append(placa_rua(-40, 13, "Mercado", math.pi / 2))
+    items.append(placa_rua(40, -13, "Taverna e Ferraria", math.pi / 2))
+
+    # ---------- mais casas (total 12) ----------
+    extras = [(-100, -38, -math.pi/2, (238, 226, 205), (150, 84, 60), "Padaria"),
+              (100, -38, math.pi/2, (226, 234, 240), (84, 104, 150), None),
+              (-100, 66, -math.pi/2, (242, 232, 214), (104, 150, 96), None),
+              (100, 66, math.pi/2, (240, 224, 206), (160, 96, 120), "Alquimista"),
+              (-72, 112, 0, (232, 238, 226), (120, 90, 160), None),
+              (72, 112, 0, (244, 230, 208), (176, 116, 56), None)]
+    for hx, hz, ry, wall, roof, nome in extras:
+        items.append(house(hx, hz, ry, wall, roof, nome))
+
+    # ---------- mercado, poco, bancos, barris ----------
+    items.append(banca_mercado(-44, 44, math.radians(45), (205, 70, 70), "Frutas"))
+    items.append(banca_mercado(44, 44, math.radians(-45), (70, 120, 205), "Pocoes"))
+    items.append(banca_mercado(-44, -44, math.radians(135), (90, 175, 95), "Ervas"))
+    items.append(banca_mercado(44, -44, math.radians(-135), (150, 95, 205), "Cristais"))
+    # poco de pedra
+    items.append(Item("Model", "Poco", [], [
+        cilindro_v("ParedePoco", 7.5, 3.4, (30, 1.7, -30), (158, 150, 144), "brick"),
+        disc("AguaPoco", 6.2, 0.5, (30, 3.2, -30), (80, 175, 235), "smooth", collide=False, transparency=0.2),
+        caixa("PostePocoE", (0.6, 7.5, 0.6), (26.8, 3.75, -30), (105, 74, 46), "wood"),
+        caixa("PostePocoD", (0.6, 7.5, 0.6), (33.2, 3.75, -30), (105, 74, 46), "wood"),
+        caixa("TelhadoPoco", (9.5, 0.5, 6), (30, 7.9, -30), (150, 84, 60), "slate"),
+        barril(36.5, -26),
+    ]))
+    for x, z, ry in ((-24, 16, 0.7), (24, 16, -0.7), (-24, -16, 2.4), (24, -16, -2.4),
+                     (-58, 8, math.pi/2), (58, -8, -math.pi/2)):
+        items.append(banco(x, z, ry))
+    for x, z in ((-56, -24), (-53, -27), (56, -24), (52, 30), (-52, 30), (64, 96), (-64, 96)):
+        items.append(barril(x, z))
+    for x, z, ry in ((-58, 26, 0.4), (58, 26, -0.3), (48, -56, 0.2), (-48, -56, 0.9), (84, 96, 0.5)):
+        items.append(caixa_madeira(x, z, ry))
+    items.append(carroca(-62, 16, math.pi / 2))
+    items.append(carroca(66, 58, 0.3))
+
+    # ---------- igreja com torre do relogio (noroeste) ----------
+    items.append(house(-118, -92, math.radians(35), (240, 236, 226), (96, 84, 150), "Igreja"))
+    items.append(torre(-138, -112, 38, (96, 84, 150), "TorreRelogio"))
+    items.append(caixa("CruzV", (0.7, 6, 0.7), (-138, 62, -112), (255, 220, 140), "neon", collide=False))
+    items.append(caixa("CruzH", (3.6, 0.7, 0.7), (-138, 63, -112), (255, 220, 140), "neon", collide=False))
+    items.append(disc("Relogio", 7, 0.6, (-138, 30, -119.8), (250, 246, 232), "marble"))
+
+    # ---------- moinho (nordeste) ----------
+    moinho = [cilindro_v("CorpoMoinho", 17, 30, (122, 15, -104), (226, 214, 196), "planks"),
+              part("TelhadoMoinho", (13, 15, 15), (122, 36.5, -104), (150, 84, 60), "slate",
+                   shape="cylinder", rz=math.pi / 2),
+              caixa("PortaMoinho", (4.4, 7.5, 0.6), (122, 3.75, -112.8), (105, 72, 44), "wood",
+                    children=[sign("Moinho", (255, 240, 200), (7.5, 1.9), (0, 5.4, 0))])]
+    for i in range(4):
+        a = math.radians(45 + i * 90)
+        moinho.append(caixa("PaMoinho", (2.6, 19, 0.45),
+                            (122 + math.sin(a) * 9.5, 33 + math.cos(a) * 9.5, -114.5),
+                            (244, 238, 224), "smooth", rz=a, collide=False))
+    moinho.append(part("EixoMoinho", (2.6, 2.6, 2.6), (122, 33, -114.5), (105, 74, 46), "wood", shape="ball"))
+    items.append(Item("Model", "Moinho", [], moinho))
+
+    # ---------- fazenda (leste): celeiro, silo, trigo, feno ----------
+    items.append(house(122, 34, math.pi / 2, (196, 84, 70), (120, 70, 52), "Celeiro"))
+    items.append(Item("Model", "Silo", [], [
+        cilindro_v("CorpoSilo", 9, 24, (138, 12, 52), (196, 198, 204), "concrete"),
+        part("TopoSilo", (7, 9.6, 9.6), (138, 27.5, 52), (150, 84, 60), "slate",
+             shape="cylinder", rz=math.pi / 2)]))
+    items.append(caixa("TerraPlantada", (44, 0.5, 34), (112, 0.25, 82), (128, 96, 66), "sand"))
+    for gx in range(7):
+        for gz in range(5):
+            items.append(caixa("Trigo", (1.5, 3.4, 1.5),
+                               (94 + gx * 6, 1.9, 69 + gz * 6.2), (236, 200, 105), "grass", collide=False))
+    for x, z in ((88, 100), (104, 102), (128, 98)):
+        items.append(part("FenoRedondo", (5.5, 5.5, 5.5), (x, 2.75, z), (232, 196, 105), "grass",
+                          shape="cylinder", ry=0.6))
+    items.append(cerca_run(88, 62, 136, 62))
+    items.append(cerca_run(88, 62, 88, 104))
+    items.append(cerca_run(88, 104, 136, 104))
+
+    # ---------- estabulo (oeste) ----------
+    estabulo = []
+    for sx, sz in ((-10, -7), (10, -7), (-10, 7), (10, 7)):
+        estabulo.append(caixa("PosteEstabulo", (0.9, 10, 0.9), (-118 + sx, 5, 88 + sz), (105, 74, 46), "wood"))
+    estabulo.append(caixa("TelhadoEstabulo", (25, 0.7, 19), (-118, 10.6, 88), (150, 84, 60), "slate"))
+    estabulo.append(caixa("FundoEstabulo", (22, 8, 0.8), (-118, 4, 95.4), (170, 132, 92), "planks"))
+    estabulo.append(part("FenoEstabulo", (6, 3.4, 5), (-124, 1.7, 88), (232, 196, 105), "grass", shape="ball"))
+    estabulo.append(part("FenoEstabulo2", (5, 3, 4.4), (-112, 1.5, 90), (232, 196, 105), "grass", shape="ball"))
+    estabulo.append(caixa("PlacaEstabulo", (0.4, 4, 0.4), (-118, 8, 80.4), (105, 74, 46), "wood",
+                          children=[sign("Estabulo", (255, 240, 200), (7.5, 1.9), (0, 1.6, 0))]))
+    items.append(Item("Model", "Estabulo", [], estabulo))
+    items.append(cerca_run(-136, 74, -100, 74))
+    items.append(cerca_run(-136, 74, -136, 102))
+
+    # ---------- rio + ponte (leste) ----------
+    items.append(caixa("LeitoRio", (17, 0.6, 300), (152, 0.1, -8), (196, 178, 138), "sand"))
+    items.append(caixa("Rio", (13, 0.7, 300), (152, 0.45, -8), (84, 178, 238), "glass",
+                      collide=False, transparency=0.28))
+    ponte = [caixa("TabuleiroPonte", (26, 1.1, 13), (152, 2.2, 0), (150, 112, 72), "planks")]
+    for sgn in (-1, 1):
+        ponte.append(caixa("GuardaPonte", (26, 0.55, 0.55), (152, 4.6, 6.1 * sgn), (105, 74, 46), "wood"))
+        for dx in (-11, -5.5, 0, 5.5, 11):
+            ponte.append(caixa("PostePonte", (0.6, 2.6, 0.6), (152 + dx, 3.4, 6.1 * sgn), (105, 74, 46), "wood"))
+    for dx in (-8, 8):
+        ponte.append(caixa("PilarPonte", (3.4, 3.2, 11), (152 + dx, 0.8, 0), (158, 150, 144), "brick"))
+    items.append(Item("Model", "Ponte", [], ponte))
+    for x, z in ((140, -52), (164, -38), (141, 44), (163, 62), (140, 96)):
+        items.append(pedra(x, z, 4.5))
+        items.append(arbusto(x - 4, z + 5))
+
+    # ---------- muralha, portao sul e torres de guarda ----------
+    items.append(muro_run(-162, -158, 162, -158))
+    items.append(muro_run(-162, -158, -162, 138))
+    items.append(muro_run(162, -158, 162, -11))  # abertura da ponte
+    items.append(muro_run(162, 11, 162, 138))
+    items.append(muro_run(-162, 138, -15, 138))
+    items.append(muro_run(15, 138, 162, 138))
+    portao = []
+    for sgn in (-1, 1):
+        portao.append(caixa("PilarPortao", (5, 21, 5), (13.5 * sgn, 10.5, 138), (168, 158, 148), "brick"))
+        portao.append(caixa("EstandartePortao", (3.2, 9, 0.35), (13.5 * sgn, 14.5, 135.2),
+                            (150, 90, 220), "smooth", collide=False))
+        portao.append(part("TochaPortao", (1.7, 1.7, 1.7), (13.5 * sgn, 22.6, 138),
+                           (255, 176, 92), "neon", shape="ball", collide=False,
+                           children=[luz((255, 180, 100), 1.3, 28), particulas(9)]))
+    portao.append(caixa("ArcoPortao", (33, 4.4, 5.6), (0, 22.6, 138), (150, 140, 132), "slate",
+                        children=[sign("Vila do Paulo", (255, 232, 170), (13, 3.0), (0, 3.4, 0))]))
+    portao.append(caixa("ArcoPortaoTopo", (24, 3, 5), (0, 26.2, 138), (120, 112, 140), "marble"))
+    items.append(Item("Model", "PortaoSul", [], portao))
+    for x, z in ((-162, 138), (162, 138), (-162, -158), (162, -158)):
+        items.append(torre(x, z, 27, (150, 84, 60), "TorreGuarda"))
+
+    # ---------- lampioes das ruas ----------
+    for x, z in [(-11, -52), (11, -86), (-11, -120), (11, 52), (-11, 86), (11, 120),
+                 (-52, 11), (-86, -11), (-120, 11), (52, -11), (86, 11), (120, -11),
+                 (-44, 56), (44, 56), (-44, -56), (44, -56)]:
+        items.append(lampiao(x, z))
+
+    # ---------- natureza espalhada (sem tapar rua/praca/casas) ----------
+    casas_xy = [(-48, -30), (48, -30), (-55, 25), (55, 25), (-35, 62), (35, 62),
+                (-100, -38), (100, -38), (-100, 66), (100, 66), (-72, 112), (72, 112),
+                (-118, -92), (122, -104), (122, 34), (-118, 88)]
+    arvores = 0
+    for gx in range(-148, 149, 24):
+        for gz in range(-146, 131, 24):
+            x = gx + ((gx * 7 + gz * 13) % 9) - 4
+            z = gz + ((gx * 11 + gz * 5) % 9) - 4
+            if abs(x) < 44 and abs(z) < 44: continue          # praca
+            if abs(x) < 15 or abs(z) < 15: continue           # ruas principais
+            if abs(z - 48) < 11 or abs(z + 48) < 11: continue # ruas do mercado
+            if z > 66 and abs(x) < 58: continue               # portais
+            if z < -56 and abs(x) < 84: continue              # campo de monstros
+            if x > 134: continue                              # rio
+            if any(math.hypot(x - hx, z - hz) < 21 for hx, hz in casas_xy): continue
+            if (gx // 24 + gz // 24) % 3 == 0:
+                items.append(pinheiro(x, z, s=0.95))
+            else:
+                items.append(tree(x, z, s=0.9 + ((gx + gz) % 3) * 0.12))
+            arvores += 1
+    for x, z in [(-36, 28), (36, 28), (-28, -36), (64, 20), (-64, -20), (84, -64),
+                 (-84, 64), (28, 68), (-28, 68), (118, -58), (-118, -58)]:
+        items.append(arbusto(x, z))
+        items.append(flores(x + 5, z + 4))
+    for x, z, s in [(-76, -72, 6), (76, -72, 5), (-132, 28, 7), (64, 122, 5), (-64, 122, 6)]:
+        items.append(pedra(x, z, s))
+
+    # ---------- montanhas e nuvens ao fundo ----------
+    for i in range(16):
+        a = i * math.pi / 8
+        r = 228 + (i % 3) * 16
+        h = 52 + (i % 4) * 14
+        items.append(part("Montanha", (h, 62, 62), (math.cos(a) * r, h / 2 - 6, math.sin(a) * r),
+                          (116, 124, 150), "slate", shape="cylinder", rz=math.pi / 2))
+        items.append(part("NeveMontanha", (16, 30, 30), (math.cos(a) * r, h - 12, math.sin(a) * r),
+                          (246, 248, 252), "smooth", shape="cylinder", rz=math.pi / 2))
+    for i, (x, z, y) in enumerate([(-120, -90, 88), (60, -140, 96), (140, 40, 90),
+                                   (-60, 120, 92), (0, -40, 104), (-170, 30, 98)]):
+        nuvem = [part("Nuvem", (34, 8, 18), (x, y, z), (252, 248, 244), "smooth",
+                      shape="ball", collide=False, transparency=0.18),
+                 part("Nuvem2", (22, 7, 15), (x + 16, y + 2.5, z + 3), (252, 248, 244), "smooth",
+                      shape="ball", collide=False, transparency=0.18)]
+        items.append(Item("Model", "Nuvem", [], nuvem))
+    return arvores
 
 def build_workspace():
     items = []
     # chao da vila
-    items.append(part("Baseplate", (360, 2, 360), (0, -1, 0), (96, 168, 84), "grass"))
+    items.append(part("Baseplate", (580, 2, 580), (0, -1, 0), (96, 168, 84), "grass"))
     items.append(disc("Praca", 62, 0.8, (0, 0.4, 0), (196, 182, 160), "cobble"))
     items.append(part("CaminhoNorte", (12, 0.5, 90), (0, 0.25, -75), (186, 170, 140), "cobble"))
     items.append(part("CaminhoSul", (12, 0.5, 60), (0, 0.25, 55), (186, 170, 140), "cobble"))
@@ -176,22 +633,28 @@ def build_workspace():
         p_vec3("size", (10, 1, 10)), p_cframe((0, 1.3, 14)), p_float("Transparency", 0.4),
         p_int("Duration", 0)]))
     # casas em volta da praca
-    houses = [(-48, -30, math.radians(50), (240, 225, 200), (170, 70, 55)),
-              (48, -30, math.radians(-50), (225, 235, 245), (70, 90, 160)),
-              (-55, 25, math.radians(95), (245, 230, 210), (120, 80, 160)),
-              (55, 25, math.radians(-95), (235, 220, 200), (60, 140, 90)),
-              (-35, 62, math.radians(160), (240, 228, 215), (180, 110, 50)),
-              (35, 62, math.radians(-160), (228, 238, 228), (150, 60, 80))]
-    for hx, hz, ry, wall, roof in houses:
-        items.append(house(hx, hz, ry, wall, roof))
+    houses = [(-48, -30, math.radians(50), (240, 225, 200), (170, 70, 55), "Taverna"),
+              (48, -30, math.radians(-50), (225, 235, 245), (70, 90, 160), "Ferraria"),
+              (-55, 25, math.radians(95), (245, 230, 210), (120, 80, 160), None),
+              (55, 25, math.radians(-95), (235, 220, 200), (60, 140, 90), None),
+              (-35, 62, math.radians(160), (240, 228, 215), (180, 110, 50), None),
+              (35, 62, math.radians(-160), (228, 238, 228), (150, 60, 80), "Guilda dos Herois")]
+    for hx, hz, ry, wall, roof, nome in houses:
+        items.append(house(hx, hz, ry, wall, roof, nome))
     # arvores e lampioes
     for tx, tz in [(-30, -55), (30, -55), (-70, -5), (70, -5), (-70, 55), (70, 55),
                    (-25, 85), (25, 85), (-90, -70), (90, -70), (-90, 30), (90, 30)]:
         items.append(tree(tx, tz))
-    for lx, lz in [(-18, -18), (18, -18), (-18, 18), (18, 18), (-8, -60), (8, -60)]:
-        items.append(Item("Model", "Lampiao", [], [
-            part("Poste", (0.7, 8, 0.7), (lx, 4, lz), (60, 58, 70), "slate"),
-            part("Luz", (1.6, 1.6, 1.6), (lx, 8.6, lz), (255, 214, 130), "neon", shape="ball", collide=False)]))
+    for lx, lz in [(-18, -18), (18, -18), (-18, 18), (18, 18)]:
+        items.append(lampiao(lx, lz))
+    items.append(Item("Model", "Forja", [], [
+        caixa("Forno", (6, 6.5, 6), (60, 3.25, -18), (140, 100, 88), "brick"),
+        caixa("BocaForno", (3.4, 3, 0.6), (60, 2.6, -21.2), (255, 140, 60), "neon", collide=False,
+              children=[luz((255, 150, 70), 1.4, 26), particulas(10)]),
+        caixa("BigornaBase", (3.6, 1.8, 2.2), (53, 0.9, -16), (105, 74, 46), "wood"),
+        caixa("Bigorna", (4.2, 1.1, 1.6), (53, 2.35, -16), (90, 92, 104), "granite"),
+        barril(64, -14),
+    ]))
     # campo de monstros ao norte (placa + cerca simples)
     items.append(part("PlacaCampo", (2, 9, 2), (-10, 4.5, -62), (110, 78, 48), "wood",
                       children=[sign("Campo de monstros", (255, 240, 190), (10, 2.4), (0, 2.2, 0))]))
@@ -217,13 +680,11 @@ def build_workspace():
     items.append(portal("PortalSombria", 34, 88, (160, 100, 255), "Ilha Sombria"))
     items.append(part("PlacaPortais", (2, 9, 2), (0, 4.5, 74), (110, 78, 48), "wood",
                       children=[sign("Portais das Ilhas", (255, 240, 190), (10, 2.4), (0, 2.2, 0))]))
+    build_vila_extra(items)
     # ilhas
-    items.append(island(600, (215, 240, 252), (120, 190, 235), "Ilha do Gelo", (120, 210, 255), (170, 225, 250)))
-    items.append(island(1200, (74, 62, 60), (235, 110, 45), "Ilha do Vulcao", (255, 120, 50), (120, 80, 70)))
-    items.append(island(1800, (62, 52, 92), (140, 95, 220), "Ilha Sombria", (160, 100, 255), (90, 70, 130)))
-    # lava / cristais extras no vulcao e sombria
-    for dx, dz in [(-30, -20), (28, -28), (0, -8)]:
-        items.append(disc("Lava", 18, 0.7, (1200 + dx, 2.3, dz), (255, 95, 30), "neon", collide=False))
+    items.append(island(600, (215, 240, 252), (120, 190, 235), "Ilha do Gelo", (120, 210, 255), (170, 225, 250), "gelo"))
+    items.append(island(1200, (74, 62, 60), (235, 110, 45), "Ilha do Vulcao", (255, 120, 50), (120, 80, 70), "vulcao"))
+    items.append(island(1800, (62, 52, 92), (140, 95, 220), "Ilha Sombria", (160, 100, 255), (90, 70, 130), "sombria"))
     return Item("Workspace", "Workspace", [
         p_float("Gravity", 196.2)], items)
 
@@ -242,7 +703,9 @@ def build():
     replicated = Item("ReplicatedStorage", "ReplicatedStorage", [], [data, remotes])
     server = Item("ServerScriptService", "ServerScriptService", [], [
         script_item("Script", "GameServer",
-                    os.path.join(ROOT, "src/ServerScriptService/GameServer.server.lua"))])
+                    os.path.join(ROOT, "src/ServerScriptService/GameServer.server.lua")),
+        script_item("Script", "AssetsGratis",
+                    os.path.join(ROOT, "src/ServerScriptService/AssetsGratis.server.lua"))])
     starter_player = Item("StarterPlayer", "StarterPlayer", [
         p_float("CharacterWalkSpeed", 16), p_float("CharacterJumpPower", 50)], [
         Item("StarterPlayerScripts", "StarterPlayerScripts", [], [

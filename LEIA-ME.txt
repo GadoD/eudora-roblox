@@ -1,4 +1,4 @@
-EUDORA NO ROBLOX - v2 (chao, placas e inventario corrigidos)
+EUDORA NO ROBLOX - v3 (vila completa + assets gratuitos do Roblox)
 ==============================
 
 COMO ABRIR E JOGAR (2 minutos)
@@ -19,6 +19,40 @@ CONTROLES
                        clique num item pra usar pocao ou equipar
 - Camera: botao direito do mouse + arrastar; zoom na rodinha.
 
+O QUE MUDOU NA V3
+-----------------
+- VILA COMPLETA ja no mapa (aparece no Studio mesmo sem apertar Play):
+  ruas de pedra em cruz + ruas do mercado, estradas pro campo de
+  monstros e pros portais, faixas de pedestre, placas de rua,
+  12 casas nomeadas (Taverna, Ferraria com forja acesa e bigorna,
+  Padaria, Alquimista, Guilda dos Herois...), igreja com torre do
+  relogio, moinho de vento, fazenda com celeiro/silo/plantacao de
+  trigo, estabulo, 4 bancas de mercado com toldo, poco, bancos,
+  barris, caixas, carrocas, rio com ponte de madeira, muralha em
+  volta da vila com portao sul "Vila do Paulo" e 4 torres de guarda,
+  lampioes acesos nas ruas, dezenas de arvores/pinheiros, arbustos,
+  flores, pedras, montanhas com neve e nuvens ao fundo.
+- PORTAIS GRANDES: escada, pilares de pedra, arco, estandartes,
+  cristais brilhantes, redemoinho com particulas e luz colorida.
+- ILHAS TEMATICAS: Gelo (cristais, pinheiros nevados, boneco de
+  neve, lago congelado), Vulcao (lava brilhante, brasas, ponte sobre
+  a lava) e Sombria (cristais roxos, tumulos, lago sombrio), todas
+  com estrada, praca e lampioes.
+- ASSETS GRATUITOS DO ROBLOX: ao apertar Play, o servidor busca
+  modelos gratis da Creator Store (casas medievais, arvores, bancas,
+  lampioes, torres, moinho, igreja, fazenda, ponte, portal etc.,
+  ate 36 modelos) e coloca nos pontos de decoracao da vila.
+  SEGURANCA: antes de entrar no jogo, todo script/objeto perigoso de
+  dentro do modelo gratis e APAGADO (modelo gratis pode trazer
+  backdoor escondido) e as pecas sao ancoradas. Nenhum codigo de
+  terceiros roda no seu jogo.
+  IMPORTANTE: se os assets gratis nao aparecerem, abra no Studio
+  Home > Game Settings > Security e ligue a opcao
+  "Allow Loading Third Party Assets" (permitir carregar assets de
+  terceiros). Sem isso o Roblox bloqueia a carga - mas nao se
+  preocupe: a vila procedural ja vem completa, os assets sao so um
+  extra. No Output (View > Output) aparece o resumo do carregamento.
+
 O QUE MUDOU NA V2
 -----------------
 - Chao de verdade: grama, praca de pedra, caminhos, terra no campo
@@ -35,7 +69,9 @@ O QUE MUDOU NA V2
 
 O QUE TEM NESTA VERSAO
 ----------------------
-- Vila do Paulo: praca, fonte, 6 casas, arvores, lampioes, campo de
+- Vila do Paulo: praca, fonte, 12 casas, taverna, ferraria, igreja,
+  moinho, fazenda, mercado, muralha com portao, rio com ponte,
+  ruas/estradas, arvores, lampioes, campo de
   monstros ao norte (goblins) e iluminacao dourada de fim de tarde,
   com ciclo de dia/noite devagar.
 - 6 herois, um por vez, desbloqueados por nivel:
@@ -92,6 +128,8 @@ ESTRUTURA DOS ARQUIVOS
                             com Rojo, ver default.project.json)
   - ReplicatedStorage/EudoraData.lua ........ herois/poderes/ilhas
   - ServerScriptService/GameServer.server.lua  servidor do jogo
+  - ServerScriptService/AssetsGratis.server.lua modelos gratis da
+    Creator Store com limpeza de seguranca (apaga scripts)
   - StarterPlayer/.../HudClient.client.lua .... HUD e controles
 - gerar_rbxlx.py .......... gera o .rbxlx a partir do src/ e do mapa
 
