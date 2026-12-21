@@ -1,4 +1,4 @@
-EUDORA NO ROBLOX - v1 jogavel
+EUDORA NO ROBLOX - v2 (chao, placas e inventario corrigidos)
 ==============================
 
 COMO ABRIR E JOGAR (2 minutos)
@@ -15,8 +15,23 @@ CONTROLES
 - Clique do mouse ou Q  ataque basico
 - E, R, F, G ......... poderes (G e o poder assinatura de cada heroi)
 - C .................. escolher heroi (ou botao "Herois" na tela)
-- I .................. inventario (ou botao "Itens" na tela)
+- I ou Tab ........... inventario (ou botao "Itens" na tela);
+                       clique num item pra usar pocao ou equipar
 - Camera: botao direito do mouse + arrastar; zoom na rodinha.
+
+O QUE MUDOU NA V2
+-----------------
+- Chao de verdade: grama, praca de pedra, caminhos, terra no campo
+  de monstros e pedra na area dos portais (na v1 o chao e as
+  paredes viravam esfera por um codigo de forma trocado).
+- Placas pequenas sobre portais/areas (na v1 eram gigantes e
+  cobriam a tela).
+- Inventario de verdade em grade: comeca com Espada Inicial
+  equipada, 3 Pocoes de Vida e 2 de Mana; clique usa/equipa.
+- Arma na mao de cada heroi (espada, machado, violao, cajado).
+- 3 aldeoes passeando na praca, bau de recompensa perto da fonte
+  (encoste pra ganhar ouro + pocao), texto de missao na tela e
+  protecao contra queda (volta pra fonte).
 
 O QUE TEM NESTA VERSAO
 ----------------------

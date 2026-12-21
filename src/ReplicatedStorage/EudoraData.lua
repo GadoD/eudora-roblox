@@ -10,7 +10,7 @@ end
 
 EudoraData.Heroes = {
 	{
-		Id = "francisco", Name = "Francisco", Class = "Paladino", UnlockLevel = 1,
+		Id = "francisco", Weapon = "sword", Name = "Francisco", Class = "Paladino", UnlockLevel = 1,
 		Primary = rgb(245, 240, 225), Secondary = rgb(212, 175, 55), Accent = rgb(180, 30, 40),
 		Accessory = "cape", AccessoryColor = rgb(245, 245, 245),
 		MaxHealth = 180, MaxMana = 80, WalkSpeed = 17, Damage = 22, Ranged = false,
@@ -23,7 +23,7 @@ EudoraData.Heroes = {
 		},
 	},
 	{
-		Id = "heroi_base", Name = "Heroi Base", Class = "Cavaleiro", UnlockLevel = 1,
+		Id = "heroi_base", Weapon = "sword", Name = "Heroi Base", Class = "Cavaleiro", UnlockLevel = 1,
 		Primary = rgb(190, 195, 205), Secondary = rgb(212, 175, 55), Accent = rgb(190, 30, 35),
 		Accessory = "cape", AccessoryColor = rgb(190, 30, 35),
 		MaxHealth = 170, MaxMana = 70, WalkSpeed = 17, Damage = 21, Ranged = false,
@@ -36,7 +36,7 @@ EudoraData.Heroes = {
 		},
 	},
 	{
-		Id = "thiago", Name = "Thiago", Class = "Guerreiro", UnlockLevel = 5,
+		Id = "thiago", Weapon = "axe", Name = "Thiago", Class = "Guerreiro", UnlockLevel = 5,
 		Primary = rgb(170, 35, 35), Secondary = rgb(35, 35, 40), Accent = rgb(220, 50, 50),
 		Accessory = "bandana", AccessoryColor = rgb(220, 40, 40),
 		MaxHealth = 210, MaxMana = 60, WalkSpeed = 18, Damage = 26, Ranged = false,
@@ -49,7 +49,7 @@ EudoraData.Heroes = {
 		},
 	},
 	{
-		Id = "paulo", Name = "Paulo", Class = "Bardo", UnlockLevel = 10,
+		Id = "paulo", Weapon = "guitar", Name = "Paulo", Class = "Bardo", UnlockLevel = 10,
 		Primary = rgb(105, 60, 160), Secondary = rgb(35, 30, 45), Accent = rgb(215, 45, 55),
 		Accessory = "scarf", AccessoryColor = rgb(215, 45, 55),
 		MaxHealth = 140, MaxMana = 120, WalkSpeed = 18, Damage = 19, Ranged = true,
@@ -62,7 +62,7 @@ EudoraData.Heroes = {
 		},
 	},
 	{
-		Id = "francisca", Name = "Francisca", Class = "Necromante", UnlockLevel = 15,
+		Id = "francisca", Weapon = "staff", Name = "Francisca", Class = "Necromante", UnlockLevel = 15,
 		Primary = rgb(35, 120, 70), Secondary = rgb(25, 35, 30), Accent = rgb(90, 230, 150),
 		Accessory = "circlet", AccessoryColor = rgb(60, 220, 140),
 		MaxHealth = 135, MaxMana = 140, WalkSpeed = 17, Damage = 23, Ranged = true,
@@ -75,7 +75,7 @@ EudoraData.Heroes = {
 		},
 	},
 	{
-		Id = "timoteo", Name = "Timoteo", Class = "Magico", UnlockLevel = 20,
+		Id = "timoteo", Weapon = "staff", Name = "Timoteo", Class = "Magico", UnlockLevel = 20,
 		Primary = rgb(120, 55, 175), Secondary = rgb(150, 40, 55), Accent = rgb(170, 110, 255),
 		Accessory = "circlet", AccessoryColor = rgb(170, 110, 255),
 		MaxHealth = 130, MaxMana = 160, WalkSpeed = 17, Damage = 25, Ranged = true,

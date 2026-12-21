@@ -15,6 +15,7 @@ local AttackRemote = Remotes:WaitForChild("Attack")
 local PowerRemote = Remotes:WaitForChild("Power")
 local InventoryRemote = Remotes:WaitForChild("InventoryUpdate")
 local ToastRemote = Remotes:WaitForChild("Toast")
+local UseItemRemote = Remotes:WaitForChild("UseItem")
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "EudoraHud"
@@ -91,6 +92,10 @@ local toastLabel = label(gui, "", UDim2.new(0.5, -300, 0, 26), UDim2.new(0, 600,
 	Color3.fromRGB(255, 230, 150))
 toastLabel.TextXAlignment = Enum.TextXAlignment.Center
 toastLabel.TextStrokeTransparency = 0.4
+local questLabel = label(gui, "Missao: derrote os goblins no campo ao norte da praca",
+	UDim2.new(0.5, -300, 0, 62), UDim2.new(0, 600, 0, 24), 15, Color3.fromRGB(210, 225, 255))
+questLabel.TextXAlignment = Enum.TextXAlignment.Center
+questLabel.TextStrokeTransparency = 0.4
 local toastUntil = 0
 ToastRemote.OnClientEvent:Connect(function(text)
 	toastLabel.Text = text
@@ -101,6 +106,26 @@ end)
 local heroPanel = frame(gui, "HeroPanel", UDim2.new(0.5, -320, 0.5, -230), UDim2.new(0, 640, 0, 460))
 heroPanel.Visible = false
 label(heroPanel, "Escolha seu heroi (C fecha)", UDim2.new(0, 20, 0, 14), UDim2.new(1, -40, 0, 30), 22)
+local function closeButton(panel)
+	local btn = Instance.new("TextButton")
+	btn.Position = UDim2.new(1, -46, 0, 10)
+	btn.Size = UDim2.new(0, 36, 0, 36)
+	btn.BackgroundColor3 = Color3.fromRGB(180, 50, 55)
+	btn.BorderSizePixel = 0
+	btn.Text = "X"
+	btn.TextColor3 = WHITE
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 18
+	btn.Parent = panel
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = btn
+	btn.MouseButton1Click:Connect(function()
+		panel.Visible = false
+	end)
+	return btn
+end
+closeButton(heroPanel)
 local heroButtons = {}
 for i, hero in ipairs(Data.Heroes) do
 	local col = (i - 1) % 3
@@ -130,28 +155,88 @@ for i, hero in ipairs(Data.Heroes) do
 	end)
 end
 
--- inventario (tecla I)
-local invPanel = frame(gui, "Inventory", UDim2.new(1, -356, 0.5, -230), UDim2.new(0, 340, 0, 460))
+-- inventario (tecla I ou Tab): grade de itens, clique usa/equipa
+local invPanel = frame(gui, "Inventory", UDim2.new(1, -396, 0.5, -250), UDim2.new(0, 380, 0, 500))
 invPanel.Visible = false
-label(invPanel, "Inventario (I fecha)", UDim2.new(0, 16, 0, 12), UDim2.new(1, -32, 0, 28), 20)
+label(invPanel, "Inventario (I fecha)", UDim2.new(0, 16, 0, 12), UDim2.new(1, -70, 0, 28), 20)
+closeButton(invPanel)
 local invBonus = label(invPanel, "Bonus de dano: +0", UDim2.new(0, 16, 0, 44), UDim2.new(1, -32, 0, 22), 15,
 	Color3.fromRGB(255, 215, 110))
-local invList = label(invPanel, "Nenhum item ainda.\nMate monstros e pegue os orbes coloridos!",
-	UDim2.new(0, 16, 0, 76), UDim2.new(1, -32, 1, -92), 15)
-invList.TextYAlignment = Enum.TextYAlignment.Top
-invList.TextWrapped = true
+label(invPanel, "Clique num item pra usar a pocao ou equipar/desequipar.",
+	UDim2.new(0, 16, 0, 68), UDim2.new(1, -32, 0, 20), 13, Color3.fromRGB(190, 190, 205))
+local invGrid = Instance.new("ScrollingFrame")
+invGrid.Name = "Grid"
+invGrid.Position = UDim2.new(0, 12, 0, 94)
+invGrid.Size = UDim2.new(1, -24, 1, -106)
+invGrid.BackgroundTransparency = 1
+invGrid.BorderSizePixel = 0
+invGrid.ScrollBarThickness = 6
+invGrid.CanvasSize = UDim2.new(0, 0, 0, 0)
+invGrid.AutomaticCanvasSize = Enum.AutomaticSize.Y
+invGrid.Parent = invPanel
+local gridLayout = Instance.new("UIGridLayout")
+gridLayout.CellSize = UDim2.new(0, 168, 0, 74)
+gridLayout.CellPadding = UDim2.new(0, 8, 0, 8)
+gridLayout.SortOrder = Enum.SortOrder.LayoutOrder
+gridLayout.Parent = invGrid
 
-InventoryRemote.OnClientEvent:Connect(function(items)
-	if #items == 0 then
-		invList.Text = "Nenhum item ainda.\nMate monstros e pegue os orbes coloridos!"
-	else
-		local lines = {}
-		for i, item in ipairs(items) do
-			lines[i] = "- " .. item.Name .. " (+" .. item.Bonus .. " dano)"
+local function renderInventory(items)
+	for _, child in ipairs(invGrid:GetChildren()) do
+		if child:IsA("TextButton") then
+			child:Destroy()
 		end
-		invList.Text = table.concat(lines, "\n")
 	end
-end)
+	if #items == 0 then
+		local empty = Instance.new("TextButton")
+		empty.Size = UDim2.new(0, 168, 0, 74)
+		empty.BackgroundColor3 = DARK
+		empty.BorderSizePixel = 0
+		empty.Text = "Nenhum item ainda. Mate monstros e pegue os orbes coloridos!"
+		empty.TextColor3 = WHITE
+		empty.Font = Enum.Font.GothamBold
+		empty.TextSize = 13
+		empty.TextWrapped = true
+		empty.Parent = invGrid
+		return
+	end
+	for i, item in ipairs(items) do
+		local btn = Instance.new("TextButton")
+		btn.Name = "Item" .. i
+		btn.LayoutOrder = i
+		btn.BackgroundColor3 = DARK
+		btn.BorderSizePixel = 0
+		btn.Text = ""
+		btn.AutoButtonColor = true
+		btn.Parent = invGrid
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 8)
+		corner.Parent = btn
+		local rarityColor = item.Color and Color3.fromRGB(item.Color[1], item.Color[2], item.Color[3])
+			or Color3.fromRGB(200, 200, 200)
+		local stripe = frame(btn, "Stripe", UDim2.new(0, 0, 0, 0), UDim2.new(0, 8, 1, 0), rarityColor)
+		stripe.ZIndex = 2
+		local title = item.Name
+		if item.Count and item.Count > 1 then
+			title = title .. " x" .. item.Count
+		end
+		label(btn, title, UDim2.new(0, 14, 0, 6), UDim2.new(1, -20, 0, 34), 14).TextWrapped = true
+		local detail
+		if item.Kind == "potion" then
+			detail = "Clique: cura 50% do HP"
+		elseif item.Kind == "mana" then
+			detail = "Clique: enche a mana"
+		else
+			detail = "+" .. (item.Bonus or 0) .. " dano" .. (item.Equipped and "  [EQUIPADO]" or "  [clique equipa]")
+		end
+		label(btn, detail, UDim2.new(0, 14, 0, 42), UDim2.new(1, -20, 0, 26), 12, rarityColor).TextWrapped = true
+		local index = i
+		btn.MouseButton1Click:Connect(function()
+			UseItemRemote:FireServer(index)
+		end)
+	end
+end
+
+InventoryRemote.OnClientEvent:Connect(renderInventory)
 
 -- botoes na tela (ajuda no celular)
 local function screenButton(text, x)
@@ -206,6 +291,16 @@ local function tryPower(index)
 end
 
 UserInputService.InputBegan:Connect(function(input, processed)
+	if UserInputService:GetFocusedTextBox() then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.C then
+		heroPanel.Visible = not heroPanel.Visible
+		return
+	elseif input.KeyCode == Enum.KeyCode.I or input.KeyCode == Enum.KeyCode.Tab then
+		invPanel.Visible = not invPanel.Visible
+		return
+	end
 	if processed then
 		return
 	end
@@ -213,11 +308,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		tryPower(1)
 		return
 	end
-	if input.KeyCode == Enum.KeyCode.C then
-		heroPanel.Visible = not heroPanel.Visible
-	elseif input.KeyCode == Enum.KeyCode.I then
-		invPanel.Visible = not invPanel.Visible
-	elseif KEY_TO_POWER[input.KeyCode] then
+	if KEY_TO_POWER[input.KeyCode] then
 		tryPower(KEY_TO_POWER[input.KeyCode])
 	end
 end)

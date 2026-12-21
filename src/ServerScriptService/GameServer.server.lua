@@ -15,8 +15,9 @@ local AttackRemote = Remotes:WaitForChild("Attack")
 local PowerRemote = Remotes:WaitForChild("Power")
 local InventoryRemote = Remotes:WaitForChild("InventoryUpdate")
 local ToastRemote = Remotes:WaitForChild("Toast")
+local UseItemRemote = Remotes:WaitForChild("UseItem")
 
-local FOUNTAIN = Vector3.new(0, 6, 14)
+local FOUNTAIN = Vector3.new(0, 4, 16)
 local VILLAGE_FIELD = Vector3.new(0, 4, -95)
 
 local playerState = {} -- [player] = { HeroId, Cooldowns={}, Items={}, BonusDamage=0, PortalDebounce=0 }
@@ -45,13 +46,21 @@ local function setupPlayer(player)
 	player:SetAttribute("Mana", 80)
 	player:SetAttribute("MaxMana", 80)
 	player:SetAttribute("HeroId", "francisco")
-	player:SetAttribute("BonusDamage", 0)
+	player:SetAttribute("BonusDamage", 3)
 	playerState[player] = {
 		HeroId = "francisco",
 		Cooldowns = {},
-		Items = {},
-		BonusDamage = 0,
+		Items = {
+			{ Name = "Espada Inicial", Bonus = 3, Kind = "equip", Rarity = "Comum",
+				Color = { 200, 200, 200 }, Equipped = true },
+			{ Name = "Pocao de Vida", Bonus = 0, Kind = "potion", Rarity = "Incomum",
+				Color = { 80, 220, 110 }, Count = 3 },
+			{ Name = "Pocao de Mana", Bonus = 0, Kind = "mana", Rarity = "Raro",
+				Color = { 70, 140, 255 }, Count = 2 },
+		},
+		BonusDamage = 3,
 		PortalDebounce = 0,
+		ChestAt = 0,
 	}
 	local leaderstats = Instance.new("Folder")
 	leaderstats.Name = "leaderstats"
@@ -188,13 +197,42 @@ local function applyHero(player)
 		weldPart(character, head, "Gema", Vector3.new(0.35, 0.35, 0.35),
 			CFrame.new(0, 0.42, -0.62), colorOf(hero.Accent), Enum.PartType.Ball)
 	end
-	-- etiqueta com nome do heroi
+	-- arma visual na mao direita (pecas soldadas, separadas do corpo)
+	local hand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
+	if hand and hero.Weapon then
+		local grip = CFrame.new(0, -0.4, 0)
+		if hero.Weapon == "sword" or hero.Weapon == "axe" then
+			weldPart(character, hand, "ArmaCabo", Vector3.new(0.28, 1.3, 0.28),
+				grip, Color3.fromRGB(110, 72, 40))
+			if hero.Weapon == "sword" then
+				weldPart(character, hand, "ArmaLamina", Vector3.new(0.16, 3.4, 0.55),
+					grip * CFrame.new(0, -2.3, 0), Color3.fromRGB(215, 220, 230))
+				weldPart(character, hand, "ArmaGuarda", Vector3.new(0.9, 0.22, 0.7),
+					grip * CFrame.new(0, -0.65, 0), colorOf(hero.Accent))
+			else
+				weldPart(character, hand, "ArmaCabeca", Vector3.new(0.25, 1.5, 1.7),
+					grip * CFrame.new(0, -1.7, -0.55), Color3.fromRGB(90, 90, 100))
+			end
+		elseif hero.Weapon == "staff" then
+			weldPart(character, hand, "ArmaCajado", Vector3.new(0.26, 5.2, 0.26),
+				grip * CFrame.new(0, -1.2, 0), Color3.fromRGB(95, 65, 45))
+			weldPart(character, hand, "ArmaCristal", Vector3.new(0.85, 0.85, 0.85),
+				grip * CFrame.new(0, -4.1, 0), colorOf(hero.Accent), Enum.PartType.Ball)
+		elseif hero.Weapon == "guitar" then
+			weldPart(character, hand, "ArmaViolaoCorpo", Vector3.new(1.7, 2.1, 0.45),
+				grip * CFrame.new(0, -1.6, 0) * CFrame.Angles(0, 0, math.rad(18)), Color3.fromRGB(165, 105, 55))
+			weldPart(character, hand, "ArmaViolaoBraco", Vector3.new(0.35, 2.2, 0.3),
+				grip * CFrame.new(0.75, -3.1, 0) * CFrame.Angles(0, 0, math.rad(18)), Color3.fromRGB(110, 72, 40))
+		end
+	end
+	-- etiqueta com nome do heroi (pequena, em studs, sem AlwaysOnTop)
 	if head then
 		local gui = Instance.new("BillboardGui")
 		gui.Name = "HeroTag"
-		gui.Size = UDim2.new(0, 160, 0, 36)
-		gui.StudsOffset = Vector3.new(0, 2.2, 0)
-		gui.AlwaysOnTop = true
+		gui.Size = UDim2.new(4.6, 0, 1.15, 0)
+		gui.StudsOffset = Vector3.new(0, 2.1, 0)
+		gui.AlwaysOnTop = false
+		gui.MaxDistance = 60
 		local label = Instance.new("TextLabel")
 		label.Size = UDim2.new(1, 0, 1, 0)
 		label.BackgroundTransparency = 1
@@ -424,9 +462,10 @@ local function dropItem(position, boss)
 	orb.CanCollide = false
 	orb.Parent = Workspace
 	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.new(0, 140, 0, 30)
-	gui.StudsOffset = Vector3.new(0, 2, 0)
-	gui.AlwaysOnTop = true
+	gui.Size = UDim2.new(5, 0, 1.2, 0)
+	gui.StudsOffset = Vector3.new(0, 1.8, 0)
+	gui.AlwaysOnTop = false
+	gui.MaxDistance = 55
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.new(1, 0, 1, 0)
 	label.BackgroundTransparency = 1
@@ -448,7 +487,8 @@ local function dropItem(position, boss)
 		end
 		taken = true
 		local state = playerState[player]
-		table.insert(state.Items, { Name = itemName, Bonus = rarity.BonusDamage })
+		table.insert(state.Items, { Name = itemName, Bonus = rarity.BonusDamage,
+			Kind = "equip", Rarity = rarity.Name, Color = rarity.Color, Equipped = true })
 		state.BonusDamage = state.BonusDamage + rarity.BonusDamage
 		player:SetAttribute("BonusDamage", state.BonusDamage)
 		InventoryRemote:FireClient(player, state.Items)
@@ -515,9 +555,10 @@ local function makeMonster(name, position, color, hp, damage, xp, gold, scale, i
 	-- barra de HP
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "HPBar"
-	gui.Size = UDim2.new(0, 150, 0, 40)
-	gui.StudsOffset = Vector3.new(0, 3.6 * scale, 0)
-	gui.AlwaysOnTop = true
+	gui.Size = UDim2.new(4.6, 0, 1.25, 0)
+	gui.StudsOffset = Vector3.new(0, 3.4 * scale, 0)
+	gui.AlwaysOnTop = false
+	gui.MaxDistance = 75
 	local label = Instance.new("TextLabel")
 	label.Name = "Label"
 	label.Size = UDim2.new(1, 0, 0.55, 0)
@@ -768,6 +809,165 @@ task.spawn(function()
 end)
 
 ----------------------------------------------------------------------
+-- Usar item do inventario (pocao / equipar-desequipar)
+----------------------------------------------------------------------
+local function recalcBonus(player)
+	local state = playerState[player]
+	local total = 0
+	for _, item in ipairs(state.Items) do
+		if item.Kind == "equip" and item.Equipped then
+			total = total + (item.Bonus or 0)
+		end
+	end
+	state.BonusDamage = total
+	player:SetAttribute("BonusDamage", total)
+end
+
+UseItemRemote.OnServerEvent:Connect(function(player, index)
+	local state = playerState[player]
+	if not state or type(index) ~= "number" then
+		return
+	end
+	local item = state.Items[index]
+	if not item then
+		return
+	end
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if item.Kind == "potion" and humanoid and humanoid.Health > 0 then
+		humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + humanoid.MaxHealth * 0.5)
+		item.Count = (item.Count or 1) - 1
+		if item.Count <= 0 then
+			table.remove(state.Items, index)
+		end
+		toast(player, "Usou Pocao de Vida")
+	elseif item.Kind == "mana" then
+		player:SetAttribute("Mana", player:GetAttribute("MaxMana"))
+		item.Count = (item.Count or 1) - 1
+		if item.Count <= 0 then
+			table.remove(state.Items, index)
+		end
+		toast(player, "Usou Pocao de Mana")
+	elseif item.Kind == "equip" then
+		item.Equipped = not item.Equipped
+		recalcBonus(player)
+		toast(player, (item.Equipped and "Equipou " or "Desequipou ") .. item.Name)
+	end
+	InventoryRemote:FireClient(player, state.Items)
+end)
+
+----------------------------------------------------------------------
+-- Aldeoes da vila (NPCs simples passeando na praca)
+----------------------------------------------------------------------
+local function makeVillager(name, color, home)
+	local model = Instance.new("Model")
+	model.Name = name
+	local root = Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	root.Size = Vector3.new(2, 2, 1)
+	root.Color = color
+	root.Material = Enum.Material.SmoothPlastic
+	root.Position = home
+	root.Parent = model
+	local head = Instance.new("Part")
+	head.Name = "Head"
+	head.Shape = Enum.PartType.Ball
+	head.Size = Vector3.new(1.3, 1.3, 1.3)
+	head.Color = Color3.fromRGB(245, 205, 170)
+	head.CanCollide = false
+	head.CFrame = root.CFrame * CFrame.new(0, 1.8, 0)
+	head.Parent = model
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = root
+	weld.Part1 = head
+	weld.Parent = head
+	for _, side in ipairs({ -1, 1 }) do
+		local leg = Instance.new("Part")
+		leg.Name = "Perna"
+		leg.Size = Vector3.new(0.8, 1.6, 0.8)
+		leg.Color = Color3.fromRGB(90, 75, 65)
+		leg.CanCollide = false
+		leg.CFrame = root.CFrame * CFrame.new(side * 0.5, -1.7, 0)
+		leg.Parent = model
+		local w = Instance.new("WeldConstraint")
+		w.Part0 = root
+		w.Part1 = leg
+		w.Parent = leg
+	end
+	local humanoid = Instance.new("Humanoid")
+	humanoid.MaxHealth = 100
+	humanoid.Health = 100
+	humanoid.WalkSpeed = 7
+	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	humanoid.Parent = model
+	model.PrimaryPart = root
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.new(4.2, 0, 1.05, 0)
+	gui.StudsOffset = Vector3.new(0, 1.9, 0)
+	gui.AlwaysOnTop = false
+	gui.MaxDistance = 55
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(1, 0, 1, 0)
+	label.BackgroundTransparency = 1
+	label.Text = name
+	label.TextColor3 = Color3.fromRGB(255, 240, 200)
+	label.TextStrokeTransparency = 0.35
+	label.Font = Enum.Font.GothamBold
+	label.TextScaled = true
+	label.Parent = gui
+	gui.Parent = head
+	model.Parent = Workspace
+	task.spawn(function()
+		while model.Parent do
+			local target = Vector3.new(math.random(-24, 24), 3, math.random(-24, 28))
+			humanoid:MoveTo(target)
+			task.wait(math.random(5, 10))
+		end
+	end)
+end
+
+makeVillager("Aldeao Tomas", Color3.fromRGB(120, 150, 90), Vector3.new(-14, 4, 20))
+makeVillager("Aldea Maria", Color3.fromRGB(190, 110, 140), Vector3.new(16, 4, -12))
+makeVillager("Ferreiro Bruno", Color3.fromRGB(110, 100, 95), Vector3.new(-20, 4, -16))
+
+----------------------------------------------------------------------
+-- Bau da fonte: recompensa ao encostar (recarga por jogador)
+----------------------------------------------------------------------
+local chest = Workspace:FindFirstChild("Bau", true)
+local chestPart = chest and chest:FindFirstChild("BauFonte", true)
+if chestPart then
+	chestPart.Touched:Connect(function(other)
+		local player = Players:GetPlayerFromCharacter(other:FindFirstAncestorOfClass("Model"))
+		if not player then
+			return
+		end
+		local state = playerState[player]
+		if not state or os.clock() < (state.ChestAt or 0) then
+			return
+		end
+		state.ChestAt = os.clock() + 120
+		gainGold(player, 150)
+		table.insert(state.Items, { Name = "Pocao de Vida", Bonus = 0, Kind = "potion",
+			Rarity = "Incomum", Color = { 80, 220, 110 }, Count = 1 })
+		InventoryRemote:FireClient(player, state.Items)
+		toast(player, "Bau aberto: +150 ouro e 1 Pocao de Vida!")
+	end)
+end
+
+-- protecao contra queda: volta pra fonte
+task.spawn(function()
+	while true do
+		task.wait(1)
+		for _, player in ipairs(Players:GetPlayers()) do
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			if root and root.Position.Y < -40 then
+				root.CFrame = CFrame.new(FOUNTAIN)
+			end
+		end
+	end
+end)
+
+----------------------------------------------------------------------
 -- Entrada / respawn
 ----------------------------------------------------------------------
 Players.PlayerAdded:Connect(function(player)
@@ -780,6 +980,9 @@ Players.PlayerAdded:Connect(function(player)
 		task.wait(0.2)
 		applyHero(player)
 		InventoryRemote:FireClient(player, playerState[player].Items)
+		task.delay(1, function()
+			toast(player, "Missao: derrote os goblins no campo ao norte da praca!")
+		end)
 	end)
 end)
 

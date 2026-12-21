@@ -61,7 +61,9 @@ def p_udim2(name, xs, xo, ys, yo):
 MAT = dict(plastic=256, smooth=272, neon=288, wood=512, planks=528, marble=784,
            slate=800, concrete=816, brick=848, cobble=880, grass=1280, sand=1296, ice=1536)
 
-def part(name, size, pos, color, mat="smooth", shape=0, ry=0, rx=0, rz=0,
+SHAPE = {"ball": 0, "block": 1, "cylinder": 2}  # Enum.PartType (v1: trocado, chao/parede viravam esfera)
+
+def part(name, size, pos, color, mat="smooth", shape="block", ry=0, rx=0, rz=0,
          collide=True, transparency=0, children=None, cls="Part"):
     props = [p_bool("Anchored", True), p_bool("CanCollide", collide),
              p_bool("CanQuery", True), p_bool("CanTouch", True),
@@ -69,24 +71,33 @@ def part(name, size, pos, color, mat="smooth", shape=0, ry=0, rx=0, rz=0,
              p_token("Material", MAT[mat]), p_vec3("size", size),
              p_cframe(pos, ry, rx, rz), p_float("Transparency", transparency)]
     if cls == "Part":
-        props.append(p_token("shape", shape))  # 0 bloco, 1 esfera, 2 cilindro
+        props.append(p_token("shape", SHAPE[shape]))
     return Item(cls, name, props, children)
 
-def sign(text, color=(255, 255, 255), size=(220, 50), offset=(0, 4, 0)):
+def disc(name, diameter, thickness, pos, color, mat="smooth", collide=True, transparency=0, children=None):
+    # cilindro do Roblox: Size.X e o comprimento (eixo); girando rz=90 o eixo vira vertical
+    return part(name, (thickness, diameter, diameter), pos, color, mat,
+                shape="cylinder", rz=math.pi/2, collide=collide,
+                transparency=transparency, children=children)
+
+def sign(text, color=(255, 255, 255), studs=(9, 2.2), offset=(0, 4, 0)):
     label = Item("TextLabel", "Texto", [
         p_udim2("Size", 1, 0, 1, 0), p_float("BackgroundTransparency", 1),
         p_string("Text", text), p_color("TextColor3", color),
         p_float("TextStrokeTransparency", 0.35), p_bool("TextScaled", True),
         p_token("Font", 26),  # GothamBold
     ])
+    # Size em SCALE = studs (v1 usava offset em pixels: placa gigante na tela)
     return Item("BillboardGui", "Placa", [
-        p_udim2("Size", 0, size[0], 0, size[1]), p_vec3("StudsOffset", offset),
-        p_bool("AlwaysOnTop", True)], [label])
+        p_udim2("Size", studs[0], 0, studs[1], 0), p_vec3("StudsOffset", offset),
+        p_bool("AlwaysOnTop", False), p_float("MaxDistance", 75),
+        p_float("LightInfluence", 0)], [label])
 
 def house(x, z, ry, wall, roof):
     g = []
+    g.append(part("Fundacao", (18, 1.2, 16), (x, 0.6, z), (150, 145, 140), "concrete", ry=ry))
     # corpo, telhado (2 wedges), porta, janelas, chamine
-    g.append(part("Parede", (16, 10, 14), (x, 5, z), wall, "planks", ry=ry))
+    g.append(part("Parede", (16, 10, 14), (x, 5.6, z), wall, "planks", ry=ry))
     # telhado simplificado: bloco inclinado nao; usa 2 WedgePart girados
     for sgn in (-1, 1):
         # desloca no eixo local Z
@@ -105,13 +116,13 @@ def house(x, z, ry, wall, roof):
 
 def tree(x, z, leaf=(62, 140, 70), s=1.0):
     return Item("Model", "Arvore", [], [
-        part("Tronco", (1.6*s, 7*s, 1.6*s), (x, 3.5*s, z), (105, 72, 45), "wood", shape=2, rz=math.pi/2, ry=math.pi/2),
-        part("Copa", (7*s, 7*s, 7*s), (x, 9.5*s, z), leaf, "grass", shape=1),
-        part("CopaTopo", (4.5*s, 4.5*s, 4.5*s), (x, 13*s, z), leaf, "grass", shape=1),
+        part("Tronco", (7*s, 1.6*s, 1.6*s), (x, 3.5*s, z), (105, 72, 45), "wood", shape="cylinder", rz=math.pi/2),
+        part("Copa", (7*s, 7*s, 7*s), (x, 9.5*s, z), leaf, "grass", shape="ball"),
+        part("CopaTopo", (4.5*s, 4.5*s, 4.5*s), (x, 13*s, z), leaf, "grass", shape="ball"),
     ])
 
 def portal(name, x, z, color, text, ry=0):
-    children = [sign(text, color, (260, 56), (0, 8.5, 0))]
+    children = [sign(text, color, (10, 2.4), (0, 2.2, 0))]
     items = [
         part("PilarE", (1.6, 13, 1.6), (x - 4.5*math.cos(ry), 6.5, z + 4.5*math.sin(ry)), (70, 66, 92), "slate", ry=ry),
         part("PilarD", (1.6, 13, 1.6), (x + 4.5*math.cos(ry), 6.5, z - 4.5*math.sin(ry)), (70, 66, 92), "slate", ry=ry),
@@ -124,19 +135,19 @@ def island(cx, ground, accent, name, portal_color, deco):
     items = [
         part("Plataforma", (130, 4, 130), (cx, 0, 0), ground, "smooth"),
         part("Borda", (134, 2, 134), (cx, -2.4, 0), accent, "slate"),
-        part("PracaIlha", (30, 0.6, 30), (cx, 2.3, 30), accent, "cobble", shape=2, rz=math.pi/2),
+        disc("PracaIlha", 30, 0.6, (cx, 2.3, 30), accent, "cobble"),
         portal("PortalVoltar", cx, 52, portal_color, "Voltar para a Vila"),
     ]
     # placa da ilha
     items.append(part("Totem", (2, 10, 2), (cx - 12, 7, 38), accent, "slate",
-                      children=[sign(name, (255, 255, 255), (300, 60), (0, 7, 0))]))
+                      children=[sign(name, (255, 255, 255), (11, 2.6), (0, 2.4, 0))]))
     # decoracoes tematicas: cones/cristais
     spots = [(-45, -40), (45, -45), (-50, 10), (50, 5), (-25, -55), (25, -55), (0, -45)]
     for i, (dx, dz) in enumerate(spots):
         h = 10 + (i % 3) * 5
-        items.append(part("Decoracao", (6, h, 6), (cx + dx, 2 + h/2, dz), deco, "smooth",
-                          shape=2, rz=math.pi/2, ry=0.5 * i))
-        items.append(part("Ponta", (3.5, 3.5, 3.5), (cx + dx, 2 + h + 1.5, dz), accent, "neon", shape=1, collide=False))
+        items.append(part("Decoracao", (h, 6, 6), (cx + dx, 2 + h/2, dz), deco, "smooth",
+                          shape="cylinder", rz=math.pi/2))
+        items.append(part("Ponta", (3.5, 3.5, 3.5), (cx + dx, 2 + h + 1.5, dz), accent, "neon", shape="ball", collide=False))
     for dx, dz in [(-38, 38), (38, 38), (-55, -15), (55, -20)]:
         items.append(tree(cx + dx, dz, deco, 0.9))
     return Item("Model", name.replace(" ", "_"), [], items)
@@ -144,18 +155,18 @@ def island(cx, ground, accent, name, portal_color, deco):
 def build_workspace():
     items = []
     # chao da vila
-    items.append(part("Baseplate", (300, 2, 300), (0, -1, 0), (96, 168, 84), "grass"))
-    items.append(part("Praca", (56, 0.8, 56), (0, 0.4, 0), (196, 182, 160), "cobble", shape=2, rz=math.pi/2))
+    items.append(part("Baseplate", (360, 2, 360), (0, -1, 0), (96, 168, 84), "grass"))
+    items.append(disc("Praca", 62, 0.8, (0, 0.4, 0), (196, 182, 160), "cobble"))
     items.append(part("CaminhoNorte", (12, 0.5, 90), (0, 0.25, -75), (186, 170, 140), "cobble"))
     items.append(part("CaminhoSul", (12, 0.5, 60), (0, 0.25, 55), (186, 170, 140), "cobble"))
     # fonte
     fountain = [
-        part("Bacia", (20, 2.4, 20), (0, 1.6, 0), (150, 155, 170), "marble", shape=2, rz=math.pi/2),
-        part("Agua", (17, 0.8, 17), (0, 2.6, 0), (80, 180, 240), "smooth", shape=2, rz=math.pi/2, collide=False, transparency=0.25),
-        part("PilarFonte", (3, 9, 3), (0, 6, 0), (170, 175, 190), "marble", shape=2, rz=math.pi/2),
-        part("TopoFonte", (6, 1.6, 6), (0, 10.8, 0), (150, 155, 170), "marble", shape=2, rz=math.pi/2),
-        part("CristalFonte", (2.2, 2.2, 2.2), (0, 13.2, 0), (150, 110, 255), "neon", shape=1, collide=False,
-             children=[sign("Vila do Paulo - Eudora", (255, 230, 160), (340, 60), (0, 4.5, 0))]),
+        disc("Bacia", 20, 2.4, (0, 1.6, 0), (150, 155, 170), "marble"),
+        disc("Agua", 17, 0.8, (0, 2.6, 0), (80, 180, 240), "smooth", collide=False, transparency=0.25),
+        disc("PilarFonte", 3, 9, (0, 6, 0), (170, 175, 190), "marble"),
+        disc("TopoFonte", 7, 1.6, (0, 10.8, 0), (150, 155, 170), "marble"),
+        part("CristalFonte", (2.2, 2.2, 2.2), (0, 13.2, 0), (150, 110, 255), "neon", shape="ball", collide=False,
+             children=[sign("Vila do Paulo - Eudora", (255, 230, 160), (12, 2.6), (0, 2.6, 0))]),
     ]
     items.append(Item("Model", "Fonte", [], fountain))
     # spawn na fonte
@@ -180,27 +191,39 @@ def build_workspace():
     for lx, lz in [(-18, -18), (18, -18), (-18, 18), (18, 18), (-8, -60), (8, -60)]:
         items.append(Item("Model", "Lampiao", [], [
             part("Poste", (0.7, 8, 0.7), (lx, 4, lz), (60, 58, 70), "slate"),
-            part("Luz", (1.6, 1.6, 1.6), (lx, 8.6, lz), (255, 214, 130), "neon", shape=1, collide=False)]))
+            part("Luz", (1.6, 1.6, 1.6), (lx, 8.6, lz), (255, 214, 130), "neon", shape="ball", collide=False)]))
     # campo de monstros ao norte (placa + cerca simples)
     items.append(part("PlacaCampo", (2, 9, 2), (-10, 4.5, -62), (110, 78, 48), "wood",
-                      children=[sign("Campo de monstros - treine aqui!", (255, 240, 190), (330, 52), (0, 6.5, 0))]))
+                      children=[sign("Campo de monstros", (255, 240, 190), (10, 2.4), (0, 2.2, 0))]))
     for fx in range(-60, 61, 10):
         if abs(fx) > 8:
             items.append(part("Cerca", (9.5, 2.6, 0.6), (fx, 1.3, -62), (130, 95, 60), "wood"))
+    # chao do campo de monstros (terra) + area dos portais (pedra)
+    items.append(part("ChaoCampo", (150, 0.5, 80), (0, 0.25, -105), (150, 128, 92), "sand"))
+    items.append(part("ChaoPortais", (110, 0.5, 46), (0, 0.25, 92), (170, 162, 150), "cobble"))
+    for fz in range(-140, -64, 10):
+        for fx in (-72, 72):
+            items.append(part("Cerca", (0.6, 2.6, 9.5), (fx, 1.3, fz), (130, 95, 60), "wood"))
+    # bau perto da fonte (servidor da recompensa ao encostar)
+    items.append(Item("Model", "Bau", [], [
+        part("BauFonte", (4.4, 2.6, 3.2), (13, 2.1, 13), (120, 80, 45), "wood"),
+        part("BauTampa", (4.6, 1.1, 3.4), (13, 3.9, 13), (150, 100, 55), "wood"),
+        part("BauFecho", (0.9, 1.1, 0.4), (13, 3.4, 11.2), (255, 200, 70), "neon", collide=False,
+             children=[sign("Bau de recompensa", (255, 220, 130), (8, 1.9), (0, 2.6, 0))]),
+    ]))
     # portais das ilhas (sul da praca)
     items.append(portal("PortalGelo", -34, 88, (120, 210, 255), "Ilha do Gelo"))
     items.append(portal("PortalVulcao", 0, 96, (255, 120, 50), "Ilha do Vulcao"))
     items.append(portal("PortalSombria", 34, 88, (160, 100, 255), "Ilha Sombria"))
     items.append(part("PlacaPortais", (2, 9, 2), (0, 4.5, 74), (110, 78, 48), "wood",
-                      children=[sign("Portais: entre andando neles", (255, 240, 190), (330, 52), (0, 6.5, 0))]))
+                      children=[sign("Portais das Ilhas", (255, 240, 190), (10, 2.4), (0, 2.2, 0))]))
     # ilhas
     items.append(island(600, (215, 240, 252), (120, 190, 235), "Ilha do Gelo", (120, 210, 255), (170, 225, 250)))
     items.append(island(1200, (74, 62, 60), (235, 110, 45), "Ilha do Vulcao", (255, 120, 50), (120, 80, 70)))
     items.append(island(1800, (62, 52, 92), (140, 95, 220), "Ilha Sombria", (160, 100, 255), (90, 70, 130)))
     # lava / cristais extras no vulcao e sombria
     for dx, dz in [(-30, -20), (28, -28), (0, -8)]:
-        items.append(part("Lava", (18, 0.7, 18), (1200 + dx, 2.3, dz), (255, 95, 30), "neon",
-                          shape=2, rz=math.pi/2, collide=False))
+        items.append(disc("Lava", 18, 0.7, (1200 + dx, 2.3, dz), (255, 95, 30), "neon", collide=False))
     return Item("Workspace", "Workspace", [
         p_float("Gravity", 196.2)], items)
 
@@ -215,7 +238,7 @@ def build():
                        os.path.join(ROOT, "src/ReplicatedStorage/EudoraData.lua"))
     remotes = Item("Folder", "Remotes", [], [
         Item("RemoteEvent", n) for n in
-        ["ChooseHero", "Attack", "Power", "InventoryUpdate", "Toast"]])
+        ["ChooseHero", "Attack", "Power", "InventoryUpdate", "Toast", "UseItem"]])
     replicated = Item("ReplicatedStorage", "ReplicatedStorage", [], [data, remotes])
     server = Item("ServerScriptService", "ServerScriptService", [], [
         script_item("Script", "GameServer",
