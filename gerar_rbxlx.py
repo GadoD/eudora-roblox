@@ -699,7 +699,7 @@ def build():
                        os.path.join(ROOT, "src/ReplicatedStorage/EudoraData.lua"))
     remotes = Item("Folder", "Remotes", [], [
         Item("RemoteEvent", n) for n in
-        ["ChooseHero", "Attack", "Power", "InventoryUpdate", "Toast", "UseItem"]])
+        ["ChooseHero", "Attack", "Power", "InventoryUpdate", "Toast", "UseItem", "BuyCrate", "CrateResult"]])
     replicated = Item("ReplicatedStorage", "ReplicatedStorage", [], [data, remotes])
     server = Item("ServerScriptService", "ServerScriptService", [], [
         script_item("Script", "GameServer",

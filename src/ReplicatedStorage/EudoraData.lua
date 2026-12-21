@@ -101,12 +101,63 @@ EudoraData.Islands = {
 	{ Id = "sombria", Name = "Ilha Sombria", Center = { 1800, 4, 0 }, MonsterColor = rgb(105, 70, 165), MonsterName = "Espectro Sombrio", BaseHP = 175, BaseDamage = 15, XP = 90, Gold = 58, MiniBossName = "Cavaleiro Sem Cabeca", BossName = "Lich Rei das Sombras" },
 }
 
+-- 8 raridades (v4). Stats sao a base do equipamento; o servidor sorteia
+-- uma variacao de 85% a 125% em cima destes valores.
 EudoraData.Rarities = {
-	{ Name = "Comum", Color = rgb(200, 200, 200), Chance = 0.55, BonusDamage = 1 },
-	{ Name = "Incomum", Color = rgb(80, 220, 110), Chance = 0.25, BonusDamage = 2 },
-	{ Name = "Raro", Color = rgb(70, 140, 255), Chance = 0.12, BonusDamage = 4 },
-	{ Name = "Epico", Color = rgb(175, 85, 255), Chance = 0.06, BonusDamage = 7 },
-	{ Name = "Lendario", Color = rgb(255, 185, 40), Chance = 0.02, BonusDamage = 12 },
+	{ Name = "Comum", Color = rgb(200, 200, 200), Chance = 0.50, BonusDamage = 1,
+		Defense = 0, Health = 4, Mana = 0, Speed = 0 },
+	{ Name = "Incomum", Color = rgb(80, 220, 110), Chance = 0.25, BonusDamage = 2,
+		Defense = 1, Health = 8, Mana = 4, Speed = 0 },
+	{ Name = "Raro", Color = rgb(70, 140, 255), Chance = 0.13, BonusDamage = 4,
+		Defense = 2, Health = 14, Mana = 8, Speed = 0 },
+	{ Name = "Epico", Color = rgb(175, 85, 255), Chance = 0.07, BonusDamage = 7,
+		Defense = 3, Health = 22, Mana = 14, Speed = 1 },
+	{ Name = "Mitico", Color = rgb(255, 75, 120), Chance = 0.03, BonusDamage = 11,
+		Defense = 5, Health = 34, Mana = 22, Speed = 1 },
+	{ Name = "Lendario", Color = rgb(255, 185, 40), Chance = 0.014, BonusDamage = 16,
+		Defense = 7, Health = 50, Mana = 32, Speed = 2 },
+	{ Name = "Galactico", Color = rgb(70, 235, 255), Chance = 0.004, BonusDamage = 24,
+		Defense = 10, Health = 75, Mana = 48, Speed = 2 },
+	{ Name = "Ancestral", Color = rgb(255, 246, 205), Chance = 0.002, BonusDamage = 36,
+		Defense = 15, Health = 115, Mana = 72, Speed = 3 },
+}
+
+EudoraData.RarityByName = {}
+for i, rarity in ipairs(EudoraData.Rarities) do
+	rarity.Tier = i
+	EudoraData.RarityByName[rarity.Name] = rarity
+end
+
+-- Caixas da loja (tecla B). Weights = chance de cada raridade sair da
+-- caixa (indice 1=Comum ... 8=Ancestral). Caixa melhor = raridade maior,
+-- e sempre existe uma chance pequena de vir ACIMA do nivel da caixa.
+EudoraData.Crates = {
+	{ Name = "Caixa Comum", Price = 100, Tier = 1,
+		Weights = { 70, 22, 6, 1.6, 0.3, 0.09, 0.009, 0.001 } },
+	{ Name = "Caixa Incomum", Price = 250, Tier = 2,
+		Weights = { 25, 55, 15, 4, 0.8, 0.18, 0.018, 0.002 } },
+	{ Name = "Caixa Rara", Price = 600, Tier = 3,
+		Weights = { 8, 27, 50, 12, 2.4, 0.5, 0.09, 0.01 } },
+	{ Name = "Caixa Epica", Price = 1500, Tier = 4,
+		Weights = { 2, 10, 30, 45, 10, 2.5, 0.45, 0.05 } },
+	{ Name = "Caixa Mitica", Price = 4000, Tier = 5,
+		Weights = { 0, 3, 14, 33, 38, 10, 1.8, 0.2 } },
+	{ Name = "Caixa Lendaria", Price = 10000, Tier = 6,
+		Weights = { 0, 0, 5, 20, 35, 33, 6, 1 } },
+	{ Name = "Caixa Galactica", Price = 25000, Tier = 7,
+		Weights = { 0, 0, 0, 6, 22, 38, 30, 4 } },
+	{ Name = "Caixa Ancestral", Price = 60000, Tier = 8,
+		Weights = { 0, 0, 0, 0, 8, 30, 42, 20 } },
+}
+
+-- Tipos de equipamento que saem das caixas e dos drops.
+-- Focus = atributo principal do tipo (recebe o valor cheio da raridade).
+EudoraData.EquipmentTypes = {
+	{ Slot = "Arma", Names = { "Espada", "Machado", "Cajado", "Lanca", "Arco", "Adaga" }, Focus = "Damage" },
+	{ Slot = "Armadura", Names = { "Peitoral", "Manto", "Cota de Malha", "Tunica" }, Focus = "Defense" },
+	{ Slot = "Anel", Names = { "Anel", "Amuleto", "Talisman", "Cristal" }, Focus = "Mana" },
+	{ Slot = "Botas", Names = { "Botas", "Grevas", "Sandalias Aladas" }, Focus = "Speed" },
+	{ Slot = "Reliquia", Names = { "Reliquia", "Cinturao", "Diadema", "Orbe" }, Focus = "Health" },
 }
 
 EudoraData.ItemNames = {

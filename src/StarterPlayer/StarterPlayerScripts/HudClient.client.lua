@@ -16,6 +16,9 @@ local PowerRemote = Remotes:WaitForChild("Power")
 local InventoryRemote = Remotes:WaitForChild("InventoryUpdate")
 local ToastRemote = Remotes:WaitForChild("Toast")
 local UseItemRemote = Remotes:WaitForChild("UseItem")
+local BuyCrateRemote = Remotes:WaitForChild("BuyCrate")
+local CrateResultRemote = Remotes:WaitForChild("CrateResult")
+local TweenService = game:GetService("TweenService")
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "EudoraHud"
@@ -69,7 +72,7 @@ local levelLabel = label(main, "Nivel 1   Ouro 100", UDim2.new(0, 14, 0, 34), UD
 local hpFill, hpLabel = bar(main, 60, Color3.fromRGB(215, 60, 60), "HP")
 local manaFill, manaLabel = bar(main, 88, Color3.fromRGB(70, 130, 255), "Mana")
 local xpFill, xpLabel = bar(main, 116, Color3.fromRGB(150, 90, 255), "XP")
-label(main, "C herois | I inventario | clique/Q ataca", UDim2.new(0, 14, 0, 146), UDim2.new(1, -20, 0, 18), 13,
+label(main, "C herois | I inventario | B loja | clique/Q ataca", UDim2.new(0, 14, 0, 146), UDim2.new(1, -20, 0, 18), 13,
 	Color3.fromRGB(190, 190, 205))
 
 -- barra de poderes (centro inferior)
@@ -160,7 +163,7 @@ local invPanel = frame(gui, "Inventory", UDim2.new(1, -396, 0.5, -250), UDim2.ne
 invPanel.Visible = false
 label(invPanel, "Inventario (I fecha)", UDim2.new(0, 16, 0, 12), UDim2.new(1, -70, 0, 28), 20)
 closeButton(invPanel)
-local invBonus = label(invPanel, "Bonus de dano: +0", UDim2.new(0, 16, 0, 44), UDim2.new(1, -32, 0, 22), 15,
+local invBonus = label(invPanel, "Bonus dos equipamentos", UDim2.new(0, 16, 0, 44), UDim2.new(1, -32, 0, 22), 15,
 	Color3.fromRGB(255, 215, 110))
 label(invPanel, "Clique num item pra usar a pocao ou equipar/desequipar.",
 	UDim2.new(0, 16, 0, 68), UDim2.new(1, -32, 0, 20), 13, Color3.fromRGB(190, 190, 205))
@@ -226,7 +229,15 @@ local function renderInventory(items)
 		elseif item.Kind == "mana" then
 			detail = "Clique: enche a mana"
 		else
-			detail = "+" .. (item.Bonus or 0) .. " dano" .. (item.Equipped and "  [EQUIPADO]" or "  [clique equipa]")
+			local st = item.Stats or {}
+			local parts = {}
+			if (st.Damage or item.Bonus or 0) > 0 then table.insert(parts, "+" .. (st.Damage or item.Bonus) .. " dano") end
+			if (st.Defense or 0) > 0 then table.insert(parts, "+" .. st.Defense .. " defesa") end
+			if (st.Health or 0) > 0 then table.insert(parts, "+" .. st.Health .. " HP") end
+			if (st.Mana or 0) > 0 then table.insert(parts, "+" .. st.Mana .. " mana") end
+			if (st.Speed or 0) > 0 then table.insert(parts, "+" .. st.Speed .. " veloc.") end
+			detail = (item.Rarity or "") .. " " .. (item.Slot or "") .. ": " .. table.concat(parts, " ")
+				.. (item.Equipped and "  [EQUIPADO]" or "  [clique equipa]")
 		end
 		label(btn, detail, UDim2.new(0, 14, 0, 42), UDim2.new(1, -20, 0, 26), 12, rarityColor).TextWrapped = true
 		local index = i
@@ -237,6 +248,160 @@ local function renderInventory(items)
 end
 
 InventoryRemote.OnClientEvent:Connect(renderInventory)
+
+
+-- loja (tecla B): caixas de equipamento por raridade + pocoes
+local shopPanel = frame(gui, "Shop", UDim2.new(0.5, -330, 0.5, -265), UDim2.new(0, 660, 0, 530))
+shopPanel.Visible = false
+label(shopPanel, "Loja de Caixas (B fecha)", UDim2.new(0, 20, 0, 12), UDim2.new(1, -70, 0, 30), 23)
+local shopGold = label(shopPanel, "Seu ouro: 0", UDim2.new(0, 20, 0, 44), UDim2.new(1, -40, 0, 22), 16,
+	Color3.fromRGB(255, 215, 110))
+label(shopPanel, "Ouro vem dos monstros. Caixa melhor = equipamento mais raro (pode vir acima!).",
+	UDim2.new(0, 20, 0, 68), UDim2.new(1, -40, 0, 20), 13, Color3.fromRGB(190, 190, 205))
+closeButton(shopPanel)
+
+local function rarityColorOf(tier)
+	local rarity = Data.Rarities[tier]
+	return Color3.fromRGB(rarity.Color[1], rarity.Color[2], rarity.Color[3])
+end
+
+local crateButtons = {}
+for i, crate in ipairs(Data.Crates) do
+	local col = (i - 1) % 4
+	local row = math.floor((i - 1) / 4)
+	local btn = Instance.new("TextButton")
+	btn.Name = "Crate" .. i
+	btn.Position = UDim2.new(0, 20 + col * 158, 0, 98 + row * 138)
+	btn.Size = UDim2.new(0, 146, 0, 126)
+	btn.BackgroundColor3 = DARK
+	btn.BorderSizePixel = 0
+	btn.Text = ""
+	btn.AutoButtonColor = true
+	btn.Parent = shopPanel
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 10)
+	corner.Parent = btn
+	local color = rarityColorOf(crate.Tier)
+	frame(btn, "Topo", UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0, 14), color)
+	label(btn, "CAIXA", UDim2.new(0, 8, 0, 22), UDim2.new(1, -16, 0, 20), 14,
+		Color3.fromRGB(190, 190, 205)).TextXAlignment = Enum.TextXAlignment.Center
+	label(btn, Data.Rarities[crate.Tier].Name, UDim2.new(0, 8, 0, 42), UDim2.new(1, -16, 0, 28), 20, color)
+		.TextXAlignment = Enum.TextXAlignment.Center
+	local priceLabel = label(btn, crate.Price .. " ouro", UDim2.new(0, 8, 0, 76),
+		UDim2.new(1, -16, 0, 24), 17, Color3.fromRGB(255, 215, 110))
+	priceLabel.TextXAlignment = Enum.TextXAlignment.Center
+	label(btn, "clique pra abrir", UDim2.new(0, 8, 0, 100), UDim2.new(1, -16, 0, 18), 12,
+		Color3.fromRGB(170, 170, 190)).TextXAlignment = Enum.TextXAlignment.Center
+	crateButtons[i] = { Button = btn, Price = priceLabel, Crate = crate }
+	local index = i
+	btn.MouseButton1Click:Connect(function()
+		BuyCrateRemote:FireServer("crate", index)
+	end)
+end
+
+-- pocoes na loja
+for i, potion in ipairs({
+	{ Action = "potion", Name = "Pocao de Vida", Price = 60, Color = Color3.fromRGB(80, 220, 110) },
+	{ Action = "mana", Name = "Pocao de Mana", Price = 60, Color = Color3.fromRGB(70, 140, 255) },
+}) do
+	local btn = Instance.new("TextButton")
+	btn.Position = UDim2.new(0, 20 + (i - 1) * 316, 0, 382)
+	btn.Size = UDim2.new(0, 304, 0, 56)
+	btn.BackgroundColor3 = DARK
+	btn.BorderSizePixel = 0
+	btn.Text = potion.Name .. "  -  " .. potion.Price .. " ouro"
+	btn.TextColor3 = potion.Color
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 18
+	btn.AutoButtonColor = true
+	btn.Parent = shopPanel
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 10)
+	corner.Parent = btn
+	local action = potion.Action
+	btn.MouseButton1Click:Connect(function()
+		BuyCrateRemote:FireServer(action)
+	end)
+end
+label(shopPanel, "Raridades: Comum > Incomum > Raro > Epico > Mitico > Lendario > Galactico > Ancestral",
+	UDim2.new(0, 20, 0, 452), UDim2.new(1, -40, 0, 22), 13, Color3.fromRGB(200, 200, 220))
+label(shopPanel, "O equipamento vai pro inventario (tecla I). Clique nele pra equipar.",
+	UDim2.new(0, 20, 0, 478), UDim2.new(1, -40, 0, 22), 13, Color3.fromRGB(190, 190, 205))
+
+-- revelacao da caixa: painel grande na cor da raridade + explosao de UI
+local revealPanel = frame(gui, "CrateReveal", UDim2.new(0.5, -230, 0.5, -180), UDim2.new(0, 460, 0, 360))
+revealPanel.Visible = false
+revealPanel.ZIndex = 10
+local revealStripe = frame(revealPanel, "Stripe", UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0, 18),
+	Color3.fromRGB(255, 255, 255))
+revealStripe.ZIndex = 11
+local revealCrate = label(revealPanel, "Caixa", UDim2.new(0, 20, 0, 34), UDim2.new(1, -40, 0, 26), 17,
+	Color3.fromRGB(200, 200, 220))
+revealCrate.TextXAlignment = Enum.TextXAlignment.Center
+local revealRarity = label(revealPanel, "LENDARIO!", UDim2.new(0, 20, 0, 66), UDim2.new(1, -40, 0, 48), 40)
+revealRarity.TextXAlignment = Enum.TextXAlignment.Center
+local revealName = label(revealPanel, "Item", UDim2.new(0, 20, 0, 124), UDim2.new(1, -40, 0, 36), 26)
+revealName.TextXAlignment = Enum.TextXAlignment.Center
+revealName.TextWrapped = true
+local revealStats = label(revealPanel, "", UDim2.new(0, 30, 0, 172), UDim2.new(1, -60, 0, 70), 18,
+	Color3.fromRGB(230, 230, 245))
+revealStats.TextXAlignment = Enum.TextXAlignment.Center
+revealStats.TextWrapped = true
+local revealClose = Instance.new("TextButton")
+revealClose.Position = UDim2.new(0.5, -110, 1, -74)
+revealClose.Size = UDim2.new(0, 220, 0, 52)
+revealClose.BackgroundColor3 = Color3.fromRGB(70, 160, 90)
+revealClose.BorderSizePixel = 0
+revealClose.Text = "Pegar! (I equipa)"
+revealClose.TextColor3 = WHITE
+revealClose.Font = Enum.Font.GothamBold
+revealClose.TextSize = 19
+revealClose.ZIndex = 11
+revealClose.Parent = revealPanel
+local revealCorner = Instance.new("UICorner")
+revealCorner.CornerRadius = UDim.new(0, 10)
+revealCorner.Parent = revealClose
+revealClose.MouseButton1Click:Connect(function()
+	revealPanel.Visible = false
+	invPanel.Visible = true
+end)
+
+local function uiBurst(color, count)
+	for _ = 1, count do
+		local dot = frame(gui, "Burst", UDim2.new(0.5, 0, 0.5, 0), UDim2.new(0, 12, 0, 12), color)
+		dot.ZIndex = 9
+		local angle = math.random() * math.pi * 2
+		local dist = math.random(140, 340)
+		local target = UDim2.new(0.5, math.cos(angle) * dist, 0.5, math.sin(angle) * dist)
+		local tween = TweenService:Create(dot,
+			TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Position = target, Size = UDim2.new(0, 0, 0, 0), BackgroundTransparency = 1 })
+		tween:Play()
+		tween.Completed:Connect(function()
+			dot:Destroy()
+		end)
+	end
+end
+
+CrateResultRemote.OnClientEvent:Connect(function(crateName, item)
+	local rarity = Data.RarityByName[item.Rarity] or Data.Rarities[1]
+	local color = Color3.fromRGB(rarity.Color[1], rarity.Color[2], rarity.Color[3])
+	revealStripe.BackgroundColor3 = color
+	revealCrate.Text = "Voce abriu: " .. crateName
+	revealRarity.Text = string.upper(item.Rarity) .. "!"
+	revealRarity.TextColor3 = color
+	revealName.Text = item.Name
+	local st = item.Stats or {}
+	local lines = {}
+	if (st.Damage or 0) > 0 then table.insert(lines, "+" .. st.Damage .. " dano") end
+	if (st.Defense or 0) > 0 then table.insert(lines, "+" .. st.Defense .. " defesa") end
+	if (st.Health or 0) > 0 then table.insert(lines, "+" .. st.Health .. " HP") end
+	if (st.Mana or 0) > 0 then table.insert(lines, "+" .. st.Mana .. " mana") end
+	if (st.Speed or 0) > 0 then table.insert(lines, "+" .. st.Speed .. " velocidade") end
+	revealStats.Text = (item.Slot or "Equipamento") .. "\n" .. table.concat(lines, "   ")
+	revealPanel.Visible = true
+	uiBurst(color, 18 + rarity.Tier * 8)
+end)
 
 -- botoes na tela (ajuda no celular)
 local function screenButton(text, x)
@@ -260,6 +425,9 @@ screenButton("Herois (C)", -126).MouseButton1Click:Connect(function()
 end)
 screenButton("Itens (I)", -246).MouseButton1Click:Connect(function()
 	invPanel.Visible = not invPanel.Visible
+end)
+screenButton("Loja (B)", -366).MouseButton1Click:Connect(function()
+	shopPanel.Visible = not shopPanel.Visible
 end)
 
 -- entrada: ataque e poderes
@@ -300,6 +468,9 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	elseif input.KeyCode == Enum.KeyCode.I or input.KeyCode == Enum.KeyCode.Tab then
 		invPanel.Visible = not invPanel.Visible
 		return
+	elseif input.KeyCode == Enum.KeyCode.B then
+		shopPanel.Visible = not shopPanel.Visible
+		return
 	end
 	if processed then
 		return
@@ -338,7 +509,11 @@ RunService.RenderStepped:Connect(function()
 	local xpNeed = Data.XPForLevel(level)
 	xpFill.Size = UDim2.new(math.clamp(xp / xpNeed, 0, 1), 0, 1, 0)
 	xpLabel.Text = "XP " .. xp .. "/" .. xpNeed
-	invBonus.Text = "Bonus de dano: +" .. (player:GetAttribute("BonusDamage") or 0)
+	invBonus.Text = "Bonus: +" .. (player:GetAttribute("BonusDamage") or 0) .. " dano  +"
+		.. (player:GetAttribute("BonusDefense") or 0) .. " defesa  +"
+		.. (player:GetAttribute("BonusHealth") or 0) .. " HP  +"
+		.. (player:GetAttribute("BonusMana") or 0) .. " mana  +"
+		.. (player:GetAttribute("BonusSpeed") or 0) .. " veloc."
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
@@ -349,6 +524,12 @@ RunService.RenderStepped:Connect(function()
 		local locked = level < entry.Hero.UnlockLevel
 		entry.Lock.Text = locked and ("Bloqueado - nivel " .. entry.Hero.UnlockLevel) or "Liberado"
 		entry.Button.BackgroundTransparency = locked and 0.45 or 0
+	end
+	shopGold.Text = "Seu ouro: " .. gold .. "   (mate monstros pra juntar mais)"
+	for _, entry in ipairs(crateButtons) do
+		entry.Price.TextColor3 = gold >= entry.Crate.Price
+			and Color3.fromRGB(255, 215, 110) or Color3.fromRGB(255, 110, 110)
+		entry.Button.BackgroundTransparency = gold >= entry.Crate.Price and 0 or 0.35
 	end
 	if os.clock() > toastUntil then
 		toastLabel.Text = ""

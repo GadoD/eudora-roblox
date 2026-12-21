@@ -27924,12 +27924,63 @@ EudoraData.Islands = {
 	{ Id = "sombria", Name = "Ilha Sombria", Center = { 1800, 4, 0 }, MonsterColor = rgb(105, 70, 165), MonsterName = "Espectro Sombrio", BaseHP = 175, BaseDamage = 15, XP = 90, Gold = 58, MiniBossName = "Cavaleiro Sem Cabeca", BossName = "Lich Rei das Sombras" },
 }
 
+-- 8 raridades (v4). Stats sao a base do equipamento; o servidor sorteia
+-- uma variacao de 85% a 125% em cima destes valores.
 EudoraData.Rarities = {
-	{ Name = "Comum", Color = rgb(200, 200, 200), Chance = 0.55, BonusDamage = 1 },
-	{ Name = "Incomum", Color = rgb(80, 220, 110), Chance = 0.25, BonusDamage = 2 },
-	{ Name = "Raro", Color = rgb(70, 140, 255), Chance = 0.12, BonusDamage = 4 },
-	{ Name = "Epico", Color = rgb(175, 85, 255), Chance = 0.06, BonusDamage = 7 },
-	{ Name = "Lendario", Color = rgb(255, 185, 40), Chance = 0.02, BonusDamage = 12 },
+	{ Name = "Comum", Color = rgb(200, 200, 200), Chance = 0.50, BonusDamage = 1,
+		Defense = 0, Health = 4, Mana = 0, Speed = 0 },
+	{ Name = "Incomum", Color = rgb(80, 220, 110), Chance = 0.25, BonusDamage = 2,
+		Defense = 1, Health = 8, Mana = 4, Speed = 0 },
+	{ Name = "Raro", Color = rgb(70, 140, 255), Chance = 0.13, BonusDamage = 4,
+		Defense = 2, Health = 14, Mana = 8, Speed = 0 },
+	{ Name = "Epico", Color = rgb(175, 85, 255), Chance = 0.07, BonusDamage = 7,
+		Defense = 3, Health = 22, Mana = 14, Speed = 1 },
+	{ Name = "Mitico", Color = rgb(255, 75, 120), Chance = 0.03, BonusDamage = 11,
+		Defense = 5, Health = 34, Mana = 22, Speed = 1 },
+	{ Name = "Lendario", Color = rgb(255, 185, 40), Chance = 0.014, BonusDamage = 16,
+		Defense = 7, Health = 50, Mana = 32, Speed = 2 },
+	{ Name = "Galactico", Color = rgb(70, 235, 255), Chance = 0.004, BonusDamage = 24,
+		Defense = 10, Health = 75, Mana = 48, Speed = 2 },
+	{ Name = "Ancestral", Color = rgb(255, 246, 205), Chance = 0.002, BonusDamage = 36,
+		Defense = 15, Health = 115, Mana = 72, Speed = 3 },
+}
+
+EudoraData.RarityByName = {}
+for i, rarity in ipairs(EudoraData.Rarities) do
+	rarity.Tier = i
+	EudoraData.RarityByName[rarity.Name] = rarity
+end
+
+-- Caixas da loja (tecla B). Weights = chance de cada raridade sair da
+-- caixa (indice 1=Comum ... 8=Ancestral). Caixa melhor = raridade maior,
+-- e sempre existe uma chance pequena de vir ACIMA do nivel da caixa.
+EudoraData.Crates = {
+	{ Name = "Caixa Comum", Price = 100, Tier = 1,
+		Weights = { 70, 22, 6, 1.6, 0.3, 0.09, 0.009, 0.001 } },
+	{ Name = "Caixa Incomum", Price = 250, Tier = 2,
+		Weights = { 25, 55, 15, 4, 0.8, 0.18, 0.018, 0.002 } },
+	{ Name = "Caixa Rara", Price = 600, Tier = 3,
+		Weights = { 8, 27, 50, 12, 2.4, 0.5, 0.09, 0.01 } },
+	{ Name = "Caixa Epica", Price = 1500, Tier = 4,
+		Weights = { 2, 10, 30, 45, 10, 2.5, 0.45, 0.05 } },
+	{ Name = "Caixa Mitica", Price = 4000, Tier = 5,
+		Weights = { 0, 3, 14, 33, 38, 10, 1.8, 0.2 } },
+	{ Name = "Caixa Lendaria", Price = 10000, Tier = 6,
+		Weights = { 0, 0, 5, 20, 35, 33, 6, 1 } },
+	{ Name = "Caixa Galactica", Price = 25000, Tier = 7,
+		Weights = { 0, 0, 0, 6, 22, 38, 30, 4 } },
+	{ Name = "Caixa Ancestral", Price = 60000, Tier = 8,
+		Weights = { 0, 0, 0, 0, 8, 30, 42, 20 } },
+}
+
+-- Tipos de equipamento que saem das caixas e dos drops.
+-- Focus = atributo principal do tipo (recebe o valor cheio da raridade).
+EudoraData.EquipmentTypes = {
+	{ Slot = "Arma", Names = { "Espada", "Machado", "Cajado", "Lanca", "Arco", "Adaga" }, Focus = "Damage" },
+	{ Slot = "Armadura", Names = { "Peitoral", "Manto", "Cota de Malha", "Tunica" }, Focus = "Defense" },
+	{ Slot = "Anel", Names = { "Anel", "Amuleto", "Talisman", "Cristal" }, Focus = "Mana" },
+	{ Slot = "Botas", Names = { "Botas", "Grevas", "Sandalias Aladas" }, Focus = "Speed" },
+	{ Slot = "Reliquia", Names = { "Reliquia", "Cinturao", "Diadema", "Orbe" }, Focus = "Health" },
 }
 
 EudoraData.ItemNames = {
@@ -27979,13 +28030,23 @@ return EudoraData
           <string name="Name">UseItem</string>
         </Properties>
       </Item>
+      <Item class="RemoteEvent" referent="RBX2073">
+        <Properties>
+          <string name="Name">BuyCrate</string>
+        </Properties>
+      </Item>
+      <Item class="RemoteEvent" referent="RBX2074">
+        <Properties>
+          <string name="Name">CrateResult</string>
+        </Properties>
+      </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="RBX2073">
+  <Item class="ServerScriptService" referent="RBX2075">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Script" referent="RBX2074">
+    <Item class="Script" referent="RBX2076">
       <Properties>
         <string name="Name">GameServer</string>
         <ProtectedString name="Source"><![CDATA[
@@ -27998,6 +28059,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
+local Debris = game:GetService("Debris")
 
 local Data = require(ReplicatedStorage:WaitForChild("EudoraData"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -28007,12 +28069,15 @@ local PowerRemote = Remotes:WaitForChild("Power")
 local InventoryRemote = Remotes:WaitForChild("InventoryUpdate")
 local ToastRemote = Remotes:WaitForChild("Toast")
 local UseItemRemote = Remotes:WaitForChild("UseItem")
+local BuyCrateRemote = Remotes:WaitForChild("BuyCrate")
+local CrateResultRemote = Remotes:WaitForChild("CrateResult")
 
 local FOUNTAIN = Vector3.new(0, 4, 16)
 local VILLAGE_FIELD = Vector3.new(0, 4, -95)
 
 local playerState = {} -- [player] = { HeroId, Cooldowns={}, Items={}, BonusDamage=0, PortalDebounce=0 }
 local monsters = {}    -- [model] = { Humanoid, Root, Damage, XP, Gold, IslandId, Kind, LastHitBy, Home }
+local recalcStats -- definido abaixo (stats dos equipamentos)
 local islandState = {} -- [islandId] = { Kills=0, Phase="monsters"|"miniboss"|"boss"|"done" }
 
 for _, island in ipairs(Data.Islands) do
@@ -28027,6 +28092,99 @@ local function toast(player, text)
 	ToastRemote:FireClient(player, text)
 end
 
+
+----------------------------------------------------------------------
+-- VFX: particulas, aneis de choque e numeros de dano (v4)
+----------------------------------------------------------------------
+local function particleBurst(position, color, count, speed, size, lifetime, gravity)
+	local anchor = Instance.new("Part")
+	anchor.Name = "VFX"
+	anchor.Size = Vector3.new(0.2, 0.2, 0.2)
+	anchor.Position = position
+	anchor.Transparency = 1
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.CanQuery = false
+	anchor.Parent = Workspace
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Rate = 0
+	emitter.Lifetime = NumberRange.new(lifetime * 0.6, lifetime)
+	emitter.Speed = NumberRange.new(speed * 0.5, speed)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Color = ColorSequence.new(color)
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, size),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.LightEmission = 1
+	emitter.Acceleration = Vector3.new(0, gravity or -18, 0)
+	emitter.Drag = 2
+	emitter.Shape = Enum.ParticleEmitterShape.Sphere
+	emitter.Parent = anchor
+	emitter:Emit(count)
+	Debris:AddItem(anchor, lifetime + 0.3)
+	return emitter
+end
+
+local function shockwaveRing(position, radius, color)
+	local ring = Instance.new("Part")
+	ring.Name = "VFXAnel"
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Size = Vector3.new(0.35, 2, 2)
+	ring.CFrame = CFrame.new(position.X, position.Y - 2.2, position.Z)
+		* CFrame.Angles(0, 0, math.rad(90))
+	ring.Color = color
+	ring.Material = Enum.Material.Neon
+	ring.Transparency = 0.25
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanQuery = false
+	ring.Parent = Workspace
+	local tween = TweenService:Create(ring, TweenInfo.new(0.5, Enum.EasingStyle.Quad,
+		Enum.EasingDirection.Out), {
+		Size = Vector3.new(0.35, radius * 2, radius * 2),
+		Transparency = 1,
+	})
+	tween:Play()
+	Debris:AddItem(ring, 0.6)
+end
+
+local function damageNumber(position, amount, color, big)
+	local anchor = Instance.new("Part")
+	anchor.Name = "VFXDano"
+	anchor.Size = Vector3.new(0.2, 0.2, 0.2)
+	anchor.Position = position + Vector3.new(math.random(-12, 12) / 10, 2.6, 0)
+	anchor.Transparency = 1
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.CanQuery = false
+	anchor.Parent = Workspace
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.new(big and 5 or 3.4, 0, big and 1.7 or 1.15, 0)
+	gui.AlwaysOnTop = true
+	gui.MaxDistance = 90
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(1, 0, 1, 0)
+	label.BackgroundTransparency = 1
+	label.Text = tostring(math.floor(amount + 0.5))
+	label.TextColor3 = color
+	label.TextStrokeTransparency = 0.15
+	label.Font = Enum.Font.GothamBlack
+	label.TextScaled = true
+	label.Parent = gui
+	gui.Parent = anchor
+	local tween = TweenService:Create(anchor, TweenInfo.new(0.85, Enum.EasingStyle.Quad,
+		Enum.EasingDirection.Out), {
+		Position = anchor.Position + Vector3.new(0, 3.2, 0),
+	})
+	tween:Play()
+	Debris:AddItem(anchor, 0.9)
+end
+
 ----------------------------------------------------------------------
 -- Jogador: atributos (nivel, XP, ouro, mana) e estado
 ----------------------------------------------------------------------
@@ -28038,12 +28196,17 @@ local function setupPlayer(player)
 	player:SetAttribute("MaxMana", 80)
 	player:SetAttribute("HeroId", "francisco")
 	player:SetAttribute("BonusDamage", 3)
+	player:SetAttribute("BonusDefense", 0)
+	player:SetAttribute("BonusHealth", 0)
+	player:SetAttribute("BonusMana", 0)
+	player:SetAttribute("BonusSpeed", 0)
 	playerState[player] = {
 		HeroId = "francisco",
 		Cooldowns = {},
 		Items = {
-			{ Name = "Espada Inicial", Bonus = 3, Kind = "equip", Rarity = "Comum",
-				Color = { 200, 200, 200 }, Equipped = true },
+			{ Name = "Espada Inicial", Bonus = 3, Kind = "equip", Slot = "Arma", Rarity = "Comum",
+				Color = { 200, 200, 200 }, Equipped = true,
+				Stats = { Damage = 3, Defense = 0, Health = 0, Mana = 0, Speed = 0 } },
 			{ Name = "Pocao de Vida", Bonus = 0, Kind = "potion", Rarity = "Incomum",
 				Color = { 80, 220, 110 }, Count = 3 },
 			{ Name = "Pocao de Mana", Bonus = 0, Kind = "mana", Rarity = "Raro",
@@ -28091,6 +28254,12 @@ local function gainXP(player, amount)
 			local hum = char:FindFirstChildOfClass("Humanoid")
 			if hum then
 				hum.Health = hum.MaxHealth
+			end
+			local root = char:FindFirstChild("HumanoidRootPart")
+			if root then
+				particleBurst(root.Position + Vector3.new(0, 2, 0),
+					Color3.fromRGB(255, 220, 90), 60, 16, 0.55, 1.1, 6)
+				shockwaveRing(root.Position, 9, Color3.fromRGB(255, 220, 90))
 			end
 		end
 	end
@@ -28216,6 +28385,32 @@ local function applyHero(player)
 				grip * CFrame.new(0.75, -3.1, 0) * CFrame.Angles(0, 0, math.rad(18)), Color3.fromRGB(110, 72, 40))
 		end
 	end
+	-- rastro (Trail) na ponta da arma: acende durante o golpe (v4)
+	local tipPart = character:FindFirstChild("ArmaLamina") or character:FindFirstChild("ArmaCristal")
+		or character:FindFirstChild("ArmaCabeca") or character:FindFirstChild("ArmaViolaoCorpo")
+	if tipPart then
+		local a0 = Instance.new("Attachment")
+		a0.Name = "TrailA"
+		a0.Position = Vector3.new(0, tipPart.Size.Y / 2, 0)
+		a0.Parent = tipPart
+		local a1 = Instance.new("Attachment")
+		a1.Name = "TrailB"
+		a1.Position = Vector3.new(0, -tipPart.Size.Y / 2, 0)
+		a1.Parent = tipPart
+		local trail = Instance.new("Trail")
+		trail.Name = "RastroArma"
+		trail.Attachment0 = a0
+		trail.Attachment1 = a1
+		trail.Color = ColorSequence.new(colorOf(hero.Accent))
+		trail.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.15),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		trail.Lifetime = 0.28
+		trail.LightEmission = 1
+		trail.Enabled = false
+		trail.Parent = tipPart
+	end
 	-- etiqueta com nome do heroi (pequena, em studs, sem AlwaysOnTop)
 	if head then
 		local gui = Instance.new("BillboardGui")
@@ -28235,14 +28430,120 @@ local function applyHero(player)
 		label.Parent = gui
 		gui.Parent = head
 	end
-	-- atributos de combate
+	-- atributos de combate (inclui bonus dos equipamentos equipados)
 	local levelBonus = (player:GetAttribute("Level") - 1) * 6
-	humanoid.MaxHealth = hero.MaxHealth + levelBonus
+	humanoid.MaxHealth = hero.MaxHealth + levelBonus + (player:GetAttribute("BonusHealth") or 0)
 	humanoid.Health = humanoid.MaxHealth
-	humanoid.WalkSpeed = hero.WalkSpeed
-	player:SetAttribute("MaxMana", hero.MaxMana)
-	player:SetAttribute("Mana", hero.MaxMana)
+	humanoid.WalkSpeed = hero.WalkSpeed + (player:GetAttribute("BonusSpeed") or 0)
+	local maxMana = hero.MaxMana + (player:GetAttribute("BonusMana") or 0)
+	player:SetAttribute("MaxMana", maxMana)
+	player:SetAttribute("Mana", maxMana)
 	player:SetAttribute("HeroId", hero.Id)
+end
+
+
+----------------------------------------------------------------------
+-- Animacao de golpe (v4): gira o ombro direito (Motor6D) com Tween.
+-- Arma de mao (espada/machado): levanta e corta pra baixo/de lado.
+-- Cajado (Francisca/Timoteo): levanta o cajado pra CIMA e varre pro LADO.
+-- Violao (Paulo): dedilha rapido. Assinatura (G): giro completo.
+----------------------------------------------------------------------
+local animToken = {} -- [character] = numero da animacao atual
+local shoulderBase = {} -- [Motor6D] = C0 original do ombro
+
+local function findShoulder(character)
+	local torso = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")
+	if not torso then
+		return nil
+	end
+	return torso:FindFirstChild("RightShoulder") or torso:FindFirstChild("Right Shoulder")
+end
+
+local function setTrail(character, enabled)
+	for _, obj in ipairs(character:GetDescendants()) do
+		if obj:IsA("Trail") and obj.Name == "RastroArma" then
+			obj.Enabled = enabled
+		end
+	end
+end
+
+local function animateAttack(player, hero, power)
+	local character = player.Character
+	if not character then
+		return
+	end
+	local shoulder = findShoulder(character)
+	if not shoulder then
+		return
+	end
+	if not shoulderBase[shoulder] then
+		shoulderBase[shoulder] = shoulder.C0
+	end
+	local base = shoulderBase[shoulder]
+	animToken[character] = (animToken[character] or 0) + 1
+	local token = animToken[character]
+	local signature = power.Kind == "signature"
+	local staff = hero.Weapon == "staff"
+	local guitar = hero.Weapon == "guitar"
+
+	-- sequencia de poses: { anguloX, anguloY, anguloZ, duracao }
+	local poses
+	if signature then
+		poses = { { -3.0, 0, -0.6, 0.22 }, { -1.2, 0, 1.4, 0.30 }, { 0.6, 0, 0.4, 0.22 } }
+	elseif staff then
+		-- cajado pra cima, depois varre pro lado
+		poses = { { -2.9, 0, -0.35, 0.16 }, { -1.5, 0, 1.5, 0.18 }, { -0.4, 0, 0.5, 0.16 } }
+	elseif guitar then
+		poses = { { -1.1, 0, -0.7, 0.09 }, { -0.3, 0, 0.7, 0.09 },
+			{ -1.1, 0, -0.7, 0.09 }, { -0.3, 0, 0.7, 0.09 } }
+	elseif power.Kind == "heal" then
+		poses = { { -2.6, 0, 0, 0.28 }, { -2.6, 0, 0, 0.30 } }
+	else
+		-- espada/machado: arma pra tras/cima e corta pra frente e pro lado
+		poses = { { -2.3, 0, -0.8, 0.13 }, { 0.9, 0, 0.9, 0.15 }, { 0.2, 0, 0.3, 0.12 } }
+	end
+
+	setTrail(character, true)
+	task.spawn(function()
+		for _, pose in ipairs(poses) do
+			if animToken[character] ~= token or not shoulder.Parent then
+				return
+			end
+			local target = base * CFrame.Angles(pose[1], pose[2], pose[3])
+			local tween = TweenService:Create(shoulder,
+				TweenInfo.new(pose[4], Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ C0 = target })
+			tween:Play()
+			task.wait(pose[4])
+		end
+		if animToken[character] == token and shoulder.Parent then
+			local back = TweenService:Create(shoulder,
+				TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ C0 = base })
+			back:Play()
+			task.wait(0.22)
+			setTrail(character, false)
+		end
+	end)
+	-- assinatura: giro do corpo inteiro
+	if signature then
+		local root = character:FindFirstChild("HumanoidRootPart")
+		if root then
+			task.spawn(function()
+				local start = root.CFrame
+				for i = 1, 12 do
+					if not root.Parent then
+						return
+					end
+					root.CFrame = start * CFrame.Angles(0, math.rad(30 * i), 0)
+					task.wait(0.035)
+				end
+				if root.Parent then
+					root.CFrame = start
+				end
+			end)
+		end
+	end
 end
 
 ChooseHeroRemote.OnServerEvent:Connect(function(player, heroId)
@@ -28290,7 +28591,15 @@ local function damageMonster(model, amount, attacker)
 		return
 	end
 	info.LastHitBy = attacker
-	info.Humanoid:TakeDamage(amount)
+	local crit = math.random() < 0.15
+	local final = crit and amount * 1.6 or amount
+	info.Humanoid:TakeDamage(final)
+	if info.Root then
+		damageNumber(info.Root.Position, final,
+			crit and Color3.fromRGB(255, 90, 60) or Color3.fromRGB(255, 235, 170), crit)
+		particleBurst(info.Root.Position + Vector3.new(0, 1, 0),
+			Color3.fromRGB(255, 200, 110), crit and 26 or 14, 13, 0.42, 0.55)
+	end
 end
 
 local function aoeDamage(player, center, radius, amount)
@@ -28318,6 +28627,20 @@ local function fireProjectile(player, hero, damage, speed, color, size)
 	part.CFrame = root.CFrame * CFrame.new(0, 0.5, -2)
 	part.AssemblyLinearVelocity = root.CFrame.LookVector * speed
 	part.Parent = Workspace
+	-- rastro de particulas do projetil
+	local trailEmitter = Instance.new("ParticleEmitter")
+	trailEmitter.Rate = 60
+	trailEmitter.Lifetime = NumberRange.new(0.3, 0.55)
+	trailEmitter.Speed = NumberRange.new(0.5, 2)
+	trailEmitter.SpreadAngle = Vector2.new(180, 180)
+	trailEmitter.Color = ColorSequence.new(color)
+	trailEmitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, size * 0.75),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	trailEmitter.LightEmission = 1
+	trailEmitter.Parent = part
+	particleBurst(part.Position, color, 12, 8, 0.45, 0.45, 0)
 	local hit = false
 	part.Touched:Connect(function(other)
 		if hit then
@@ -28328,6 +28651,7 @@ local function fireProjectile(player, hero, damage, speed, color, size)
 			hit = true
 			damageMonster(model, damage, player)
 			effectSphere(part.Position, 3, color)
+			particleBurst(part.Position, color, 30, 17, 0.5, 0.65)
 			part:Destroy()
 		end
 	end)
@@ -28366,10 +28690,12 @@ local function usePower(player, powerIndex)
 	player:SetAttribute("Mana", mana - power.Mana)
 	local damage = heroDamage(player, hero, power.DamageMult)
 	local color = colorOf(hero.Accent)
+	animateAttack(player, hero, power)
 
 	if power.Kind == "melee" then
 		local center = root.Position + root.CFrame.LookVector * 4
 		effectSphere(center, 4, color)
+		particleBurst(center, color, 22, 15, 0.48, 0.5)
 		aoeDamage(player, center, 6, damage)
 	elseif power.Kind == "projectile" then
 		fireProjectile(player, hero, damage, 90, color, 1.1)
@@ -28381,12 +28707,20 @@ local function usePower(player, powerIndex)
 		end
 	elseif power.Kind == "aoe" then
 		effectSphere(root.Position, 11, color)
+		shockwaveRing(root.Position, 12, color)
+		particleBurst(root.Position + Vector3.new(0, 1.5, 0), color, 55, 22, 0.6, 0.8)
 		aoeDamage(player, root.Position, 12, damage)
 	elseif power.Kind == "heal" then
 		humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + humanoid.MaxHealth * 0.35)
 		effectSphere(root.Position, 5, Color3.fromRGB(120, 255, 160))
+		particleBurst(root.Position + Vector3.new(0, 1, 0),
+			Color3.fromRGB(130, 255, 170), 45, 7, 0.5, 1.2, 9)
+		damageNumber(root.Position, humanoid.MaxHealth * 0.35,
+			Color3.fromRGB(130, 255, 170), false)
 	elseif power.Kind == "drain" then
 		effectSphere(root.Position, 10, color)
+		shockwaveRing(root.Position, 11, color)
+		particleBurst(root.Position + Vector3.new(0, 1.5, 0), color, 50, 19, 0.58, 0.85, 4)
 		local before = 0
 		for model, info in pairs(monsters) do
 			if info.Root and (info.Root.Position - root.Position).Magnitude <= 12 then
@@ -28396,11 +28730,17 @@ local function usePower(player, powerIndex)
 		end
 		humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + before * 12)
 	elseif power.Kind == "dash" then
+		particleBurst(root.Position + Vector3.new(0, 1.5, 0), color, 30, 11, 0.52, 0.6, 0)
 		root.CFrame = root.CFrame + root.CFrame.LookVector * 18
 		effectSphere(root.Position, 4, color)
+		particleBurst(root.Position + Vector3.new(0, 1.5, 0), color, 36, 14, 0.55, 0.65, 0)
 		aoeDamage(player, root.Position, 7, damage)
 	elseif power.Kind == "signature" then
 		effectSphere(root.Position, 20, color)
+		shockwaveRing(root.Position, 21, color)
+		particleBurst(root.Position + Vector3.new(0, 2.5, 0), color, 130, 30, 0.75, 1.15, -6)
+		particleBurst(root.Position + Vector3.new(0, 6, 0),
+			Color3.fromRGB(255, 255, 255), 45, 18, 0.6, 0.9, -10)
 		aoeDamage(player, root.Position, 22, damage)
 		for i = 1, 5 do
 			task.delay(i * 0.12, function()
@@ -28424,11 +28764,27 @@ end)
 ----------------------------------------------------------------------
 -- Drops e inventario
 ----------------------------------------------------------------------
-local function rollRarity(boss)
-	if boss then
-		return Data.Rarities[5]
-	end
+local function rollRarity(kind)
+	-- kind: "monster" | "miniboss" | "boss"
 	local roll = math.random()
+	if kind == "boss" then
+		-- chefao: sempre Lendario pra cima
+		if roll < 0.04 then
+			return Data.Rarities[8] -- Ancestral
+		elseif roll < 0.22 then
+			return Data.Rarities[7] -- Galactico
+		end
+		return Data.Rarities[6] -- Lendario
+	elseif kind == "miniboss" then
+		if roll < 0.03 then
+			return Data.Rarities[7]
+		elseif roll < 0.25 then
+			return Data.Rarities[6]
+		elseif roll < 0.65 then
+			return Data.Rarities[5] -- Mitico
+		end
+		return Data.Rarities[4] -- Epico
+	end
 	local acc = 0
 	for _, rarity in ipairs(Data.Rarities) do
 		acc = acc + rarity.Chance
@@ -28439,9 +28795,58 @@ local function rollRarity(boss)
 	return Data.Rarities[1]
 end
 
-local function dropItem(position, boss)
-	local rarity = rollRarity(boss)
-	local itemName = Data.ItemNames[math.random(1, #Data.ItemNames)] .. " " .. rarity.Name
+local function rollFromWeights(weights)
+	local total = 0
+	for _, w in ipairs(weights) do
+		total = total + w
+	end
+	local roll = math.random() * total
+	local acc = 0
+	for i, w in ipairs(weights) do
+		acc = acc + w
+		if roll <= acc then
+			return Data.Rarities[i]
+		end
+	end
+	return Data.Rarities[1]
+end
+
+-- Gera um equipamento com stats da raridade (variacao 85%-125%).
+-- O atributo foco do tipo recebe o valor cheio; os outros, metade.
+local function makeEquipment(rarity)
+	local equipType = Data.EquipmentTypes[math.random(1, #Data.EquipmentTypes)]
+	local baseName = equipType.Names[math.random(1, #equipType.Names)]
+	local function scaled(value, focus)
+		if value == 0 then
+			return 0
+		end
+		local factor = focus and 1 or 0.5
+		return math.max(focus and 1 or 0,
+			math.floor(value * factor * (0.85 + math.random() * 0.4) + 0.5))
+	end
+	local stats = {
+		Damage = scaled(rarity.BonusDamage, equipType.Focus == "Damage"),
+		Defense = scaled(rarity.Defense, equipType.Focus == "Defense"),
+		Health = scaled(rarity.Health, equipType.Focus == "Health"),
+		Mana = scaled(rarity.Mana, equipType.Focus == "Mana"),
+		Speed = scaled(rarity.Speed, equipType.Focus == "Speed"),
+	}
+	return {
+		Name = baseName .. " " .. rarity.Name,
+		Bonus = stats.Damage,
+		Kind = "equip",
+		Slot = equipType.Slot,
+		Rarity = rarity.Name,
+		Color = rarity.Color,
+		Equipped = false,
+		Stats = stats,
+	}
+end
+
+local function dropItem(position, kind)
+	local rarity = rollRarity(kind)
+	local item = makeEquipment(rarity)
+	local itemName = item.Name
 	local orb = Instance.new("Part")
 	orb.Name = "Drop"
 	orb.Shape = Enum.PartType.Ball
@@ -28478,12 +28883,12 @@ local function dropItem(position, boss)
 		end
 		taken = true
 		local state = playerState[player]
-		table.insert(state.Items, { Name = itemName, Bonus = rarity.BonusDamage,
-			Kind = "equip", Rarity = rarity.Name, Color = rarity.Color, Equipped = true })
-		state.BonusDamage = state.BonusDamage + rarity.BonusDamage
-		player:SetAttribute("BonusDamage", state.BonusDamage)
+		item.Equipped = true
+		table.insert(state.Items, item)
+		recalcStats(player)
 		InventoryRemote:FireClient(player, state.Items)
-		toast(player, "Pegou " .. itemName .. " (+" .. rarity.BonusDamage .. " dano)")
+		particleBurst(orb.Position, colorOf(rarity.Color), 34, 13, 0.52, 0.8, 5)
+		toast(player, "Pegou " .. itemName .. " (equipado, tecla I)")
 		orb:Destroy()
 	end)
 	task.delay(60, function()
@@ -28585,6 +28990,8 @@ local function makeMonster(name, position, color, hp, damage, xp, gold, scale, i
 	monsters[model] = info
 	humanoid.Died:Connect(function()
 		monsters[model] = nil
+		particleBurst(root.Position + Vector3.new(0, 1.5, 0), color, 55, 18, 0.65, 0.9)
+		shockwaveRing(root.Position, 7, color)
 		local killer = info.LastHitBy
 		if killer and killer.Parent then
 			gainXP(killer, xp)
@@ -28592,7 +28999,7 @@ local function makeMonster(name, position, color, hp, damage, xp, gold, scale, i
 			toast(killer, "+" .. xp .. " XP  +" .. gold .. " ouro")
 		end
 		if math.random() < 0.45 or kind ~= "monster" then
-			dropItem(root.Position, kind == "boss")
+			dropItem(root.Position, kind)
 		end
 		if islandId then
 			onIslandKill(islandId, kind, killer)
@@ -28634,7 +29041,14 @@ task.spawn(function()
 						info.AttackCooldown = os.clock() + 1.1
 						local hum = player.Character:FindFirstChildOfClass("Humanoid")
 						if hum then
-							hum:TakeDamage(info.Damage)
+							local defense = player:GetAttribute("BonusDefense") or 0
+							local reduced = math.max(1, info.Damage - defense * 0.55)
+							hum:TakeDamage(reduced)
+							local proot = player.Character:FindFirstChild("HumanoidRootPart")
+							if proot then
+								particleBurst(proot.Position + Vector3.new(0, 1, 0),
+									Color3.fromRGB(255, 95, 80), 12, 10, 0.4, 0.5)
+							end
 						end
 					end
 				else
@@ -28802,16 +29216,38 @@ end)
 ----------------------------------------------------------------------
 -- Usar item do inventario (pocao / equipar-desequipar)
 ----------------------------------------------------------------------
-local function recalcBonus(player)
+recalcStats = function(player)
 	local state = playerState[player]
-	local total = 0
+	if not state then
+		return
+	end
+	local totals = { Damage = 0, Defense = 0, Health = 0, Mana = 0, Speed = 0 }
 	for _, item in ipairs(state.Items) do
 		if item.Kind == "equip" and item.Equipped then
-			total = total + (item.Bonus or 0)
+			local stats = item.Stats or { Damage = item.Bonus or 0 }
+			for key, value in pairs(totals) do
+				totals[key] = value + (stats[key] or 0)
+			end
 		end
 	end
-	state.BonusDamage = total
-	player:SetAttribute("BonusDamage", total)
+	state.BonusDamage = totals.Damage
+	player:SetAttribute("BonusDamage", totals.Damage)
+	player:SetAttribute("BonusDefense", totals.Defense)
+	player:SetAttribute("BonusHealth", totals.Health)
+	player:SetAttribute("BonusMana", totals.Mana)
+	player:SetAttribute("BonusSpeed", totals.Speed)
+	-- aplica HP/mana/velocidade mantendo a proporcao atual
+	local hero = Data.HeroById[state.HeroId]
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if hero and humanoid then
+		local levelBonus = (player:GetAttribute("Level") - 1) * 6
+		local fraction = humanoid.MaxHealth > 0 and humanoid.Health / humanoid.MaxHealth or 1
+		humanoid.MaxHealth = hero.MaxHealth + levelBonus + totals.Health
+		humanoid.Health = math.max(1, humanoid.MaxHealth * fraction)
+		humanoid.WalkSpeed = hero.WalkSpeed + totals.Speed
+		player:SetAttribute("MaxMana", hero.MaxMana + totals.Mana)
+	end
 end
 
 UseItemRemote.OnServerEvent:Connect(function(player, index)
@@ -28841,10 +29277,84 @@ UseItemRemote.OnServerEvent:Connect(function(player, index)
 		toast(player, "Usou Pocao de Mana")
 	elseif item.Kind == "equip" then
 		item.Equipped = not item.Equipped
-		recalcBonus(player)
+		recalcStats(player)
 		toast(player, (item.Equipped and "Equipou " or "Desequipou ") .. item.Name)
 	end
 	InventoryRemote:FireClient(player, state.Items)
+end)
+
+
+----------------------------------------------------------------------
+-- Loja (tecla B): caixas de equipamento + pocoes. Servidor manda no
+-- ouro e no sorteio (cliente so pede; nao da pra trapacear).
+----------------------------------------------------------------------
+local POTION_PRICES = { potion = 60, mana = 60 }
+
+BuyCrateRemote.OnServerEvent:Connect(function(player, action, index)
+	local state = playerState[player]
+	if not state then
+		return
+	end
+	local gold = player:GetAttribute("Gold") or 0
+	if action == "potion" or action == "mana" then
+		local price = POTION_PRICES[action]
+		if gold < price then
+			toast(player, "Ouro insuficiente: pocao custa " .. price .. " (voce tem " .. gold .. ")")
+			return
+		end
+		player:SetAttribute("Gold", gold - price)
+		syncLeaderstats(player)
+		local name = action == "potion" and "Pocao de Vida" or "Pocao de Mana"
+		local found = nil
+		for _, item in ipairs(state.Items) do
+			if item.Kind == action then
+				found = item
+				break
+			end
+		end
+		if found then
+			found.Count = (found.Count or 1) + 1
+		else
+			table.insert(state.Items, { Name = name, Bonus = 0, Kind = action,
+				Rarity = action == "potion" and "Incomum" or "Raro",
+				Color = action == "potion" and { 80, 220, 110 } or { 70, 140, 255 }, Count = 1 })
+		end
+		InventoryRemote:FireClient(player, state.Items)
+		toast(player, "Comprou " .. name .. " por " .. price .. " ouro")
+		return
+	end
+	if action ~= "crate" or type(index) ~= "number" then
+		return
+	end
+	local crate = Data.Crates[index]
+	if not crate then
+		return
+	end
+	if gold < crate.Price then
+		toast(player, "Ouro insuficiente: " .. crate.Name .. " custa " .. crate.Price
+			.. " (voce tem " .. gold .. "). Mate monstros pra juntar ouro!")
+		return
+	end
+	player:SetAttribute("Gold", gold - crate.Price)
+	syncLeaderstats(player)
+	local rarity = rollFromWeights(crate.Weights)
+	local item = makeEquipment(rarity)
+	table.insert(state.Items, item)
+	InventoryRemote:FireClient(player, state.Items)
+	CrateResultRemote:FireClient(player, crate.Name, item)
+	-- explosao de particulas na cor da raridade, na frente do jogador
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if root then
+		local pos = root.Position + root.CFrame.LookVector * 4 + Vector3.new(0, 2, 0)
+		local count = 30 + rarity.Tier * 18
+		particleBurst(pos, colorOf(rarity.Color), count, 15 + rarity.Tier * 2, 0.62, 1.1, 3)
+		if rarity.Tier >= 6 then
+			shockwaveRing(root.Position, 10 + rarity.Tier, colorOf(rarity.Color))
+			particleBurst(pos + Vector3.new(0, 3, 0), Color3.fromRGB(255, 255, 255),
+				50, 17, 0.58, 1.0, -4)
+		end
+	end
+	toast(player, crate.Name .. ": veio " .. item.Name .. "! (equipe no inventario, tecla I)")
 end)
 
 ----------------------------------------------------------------------
@@ -28941,6 +29451,8 @@ if chestPart then
 		table.insert(state.Items, { Name = "Pocao de Vida", Bonus = 0, Kind = "potion",
 			Rarity = "Incomum", Color = { 80, 220, 110 }, Count = 1 })
 		InventoryRemote:FireClient(player, state.Items)
+		particleBurst(chestPart.Position + Vector3.new(0, 2, 0),
+			Color3.fromRGB(255, 210, 80), 55, 15, 0.55, 1.0, 5)
 		toast(player, "Bau aberto: +150 ouro e 1 Pocao de Vida!")
 	end)
 end
@@ -28981,12 +29493,12 @@ Players.PlayerRemoving:Connect(function(player)
 	playerState[player] = nil
 end)
 
-print("[Eudora] Servidor iniciado: herois, ondas, portais e drops ativos.")
+print("[Eudora] Servidor v4: animacoes, particulas, loja de caixas (tecla B), ondas e portais ativos.")
 
 ]]></ProtectedString>
       </Properties>
     </Item>
-    <Item class="Script" referent="RBX2075">
+    <Item class="Script" referent="RBX2077">
       <Properties>
         <string name="Name">AssetsGratis</string>
         <ProtectedString name="Source"><![CDATA[
@@ -29214,17 +29726,17 @@ end)
       </Properties>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="RBX2076">
+  <Item class="StarterPlayer" referent="RBX2078">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <float name="CharacterWalkSpeed">16</float>
       <float name="CharacterJumpPower">50</float>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="RBX2077">
+    <Item class="StarterPlayerScripts" referent="RBX2079">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="LocalScript" referent="RBX2078">
+      <Item class="LocalScript" referent="RBX2080">
         <Properties>
           <string name="Name">HudClient</string>
           <ProtectedString name="Source"><![CDATA[
@@ -29246,6 +29758,9 @@ local PowerRemote = Remotes:WaitForChild("Power")
 local InventoryRemote = Remotes:WaitForChild("InventoryUpdate")
 local ToastRemote = Remotes:WaitForChild("Toast")
 local UseItemRemote = Remotes:WaitForChild("UseItem")
+local BuyCrateRemote = Remotes:WaitForChild("BuyCrate")
+local CrateResultRemote = Remotes:WaitForChild("CrateResult")
+local TweenService = game:GetService("TweenService")
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "EudoraHud"
@@ -29299,7 +29814,7 @@ local levelLabel = label(main, "Nivel 1   Ouro 100", UDim2.new(0, 14, 0, 34), UD
 local hpFill, hpLabel = bar(main, 60, Color3.fromRGB(215, 60, 60), "HP")
 local manaFill, manaLabel = bar(main, 88, Color3.fromRGB(70, 130, 255), "Mana")
 local xpFill, xpLabel = bar(main, 116, Color3.fromRGB(150, 90, 255), "XP")
-label(main, "C herois | I inventario | clique/Q ataca", UDim2.new(0, 14, 0, 146), UDim2.new(1, -20, 0, 18), 13,
+label(main, "C herois | I inventario | B loja | clique/Q ataca", UDim2.new(0, 14, 0, 146), UDim2.new(1, -20, 0, 18), 13,
 	Color3.fromRGB(190, 190, 205))
 
 -- barra de poderes (centro inferior)
@@ -29390,7 +29905,7 @@ local invPanel = frame(gui, "Inventory", UDim2.new(1, -396, 0.5, -250), UDim2.ne
 invPanel.Visible = false
 label(invPanel, "Inventario (I fecha)", UDim2.new(0, 16, 0, 12), UDim2.new(1, -70, 0, 28), 20)
 closeButton(invPanel)
-local invBonus = label(invPanel, "Bonus de dano: +0", UDim2.new(0, 16, 0, 44), UDim2.new(1, -32, 0, 22), 15,
+local invBonus = label(invPanel, "Bonus dos equipamentos", UDim2.new(0, 16, 0, 44), UDim2.new(1, -32, 0, 22), 15,
 	Color3.fromRGB(255, 215, 110))
 label(invPanel, "Clique num item pra usar a pocao ou equipar/desequipar.",
 	UDim2.new(0, 16, 0, 68), UDim2.new(1, -32, 0, 20), 13, Color3.fromRGB(190, 190, 205))
@@ -29456,7 +29971,15 @@ local function renderInventory(items)
 		elseif item.Kind == "mana" then
 			detail = "Clique: enche a mana"
 		else
-			detail = "+" .. (item.Bonus or 0) .. " dano" .. (item.Equipped and "  [EQUIPADO]" or "  [clique equipa]")
+			local st = item.Stats or {}
+			local parts = {}
+			if (st.Damage or item.Bonus or 0) > 0 then table.insert(parts, "+" .. (st.Damage or item.Bonus) .. " dano") end
+			if (st.Defense or 0) > 0 then table.insert(parts, "+" .. st.Defense .. " defesa") end
+			if (st.Health or 0) > 0 then table.insert(parts, "+" .. st.Health .. " HP") end
+			if (st.Mana or 0) > 0 then table.insert(parts, "+" .. st.Mana .. " mana") end
+			if (st.Speed or 0) > 0 then table.insert(parts, "+" .. st.Speed .. " veloc.") end
+			detail = (item.Rarity or "") .. " " .. (item.Slot or "") .. ": " .. table.concat(parts, " ")
+				.. (item.Equipped and "  [EQUIPADO]" or "  [clique equipa]")
 		end
 		label(btn, detail, UDim2.new(0, 14, 0, 42), UDim2.new(1, -20, 0, 26), 12, rarityColor).TextWrapped = true
 		local index = i
@@ -29467,6 +29990,160 @@ local function renderInventory(items)
 end
 
 InventoryRemote.OnClientEvent:Connect(renderInventory)
+
+
+-- loja (tecla B): caixas de equipamento por raridade + pocoes
+local shopPanel = frame(gui, "Shop", UDim2.new(0.5, -330, 0.5, -265), UDim2.new(0, 660, 0, 530))
+shopPanel.Visible = false
+label(shopPanel, "Loja de Caixas (B fecha)", UDim2.new(0, 20, 0, 12), UDim2.new(1, -70, 0, 30), 23)
+local shopGold = label(shopPanel, "Seu ouro: 0", UDim2.new(0, 20, 0, 44), UDim2.new(1, -40, 0, 22), 16,
+	Color3.fromRGB(255, 215, 110))
+label(shopPanel, "Ouro vem dos monstros. Caixa melhor = equipamento mais raro (pode vir acima!).",
+	UDim2.new(0, 20, 0, 68), UDim2.new(1, -40, 0, 20), 13, Color3.fromRGB(190, 190, 205))
+closeButton(shopPanel)
+
+local function rarityColorOf(tier)
+	local rarity = Data.Rarities[tier]
+	return Color3.fromRGB(rarity.Color[1], rarity.Color[2], rarity.Color[3])
+end
+
+local crateButtons = {}
+for i, crate in ipairs(Data.Crates) do
+	local col = (i - 1) % 4
+	local row = math.floor((i - 1) / 4)
+	local btn = Instance.new("TextButton")
+	btn.Name = "Crate" .. i
+	btn.Position = UDim2.new(0, 20 + col * 158, 0, 98 + row * 138)
+	btn.Size = UDim2.new(0, 146, 0, 126)
+	btn.BackgroundColor3 = DARK
+	btn.BorderSizePixel = 0
+	btn.Text = ""
+	btn.AutoButtonColor = true
+	btn.Parent = shopPanel
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 10)
+	corner.Parent = btn
+	local color = rarityColorOf(crate.Tier)
+	frame(btn, "Topo", UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0, 14), color)
+	label(btn, "CAIXA", UDim2.new(0, 8, 0, 22), UDim2.new(1, -16, 0, 20), 14,
+		Color3.fromRGB(190, 190, 205)).TextXAlignment = Enum.TextXAlignment.Center
+	label(btn, Data.Rarities[crate.Tier].Name, UDim2.new(0, 8, 0, 42), UDim2.new(1, -16, 0, 28), 20, color)
+		.TextXAlignment = Enum.TextXAlignment.Center
+	local priceLabel = label(btn, crate.Price .. " ouro", UDim2.new(0, 8, 0, 76),
+		UDim2.new(1, -16, 0, 24), 17, Color3.fromRGB(255, 215, 110))
+	priceLabel.TextXAlignment = Enum.TextXAlignment.Center
+	label(btn, "clique pra abrir", UDim2.new(0, 8, 0, 100), UDim2.new(1, -16, 0, 18), 12,
+		Color3.fromRGB(170, 170, 190)).TextXAlignment = Enum.TextXAlignment.Center
+	crateButtons[i] = { Button = btn, Price = priceLabel, Crate = crate }
+	local index = i
+	btn.MouseButton1Click:Connect(function()
+		BuyCrateRemote:FireServer("crate", index)
+	end)
+end
+
+-- pocoes na loja
+for i, potion in ipairs({
+	{ Action = "potion", Name = "Pocao de Vida", Price = 60, Color = Color3.fromRGB(80, 220, 110) },
+	{ Action = "mana", Name = "Pocao de Mana", Price = 60, Color = Color3.fromRGB(70, 140, 255) },
+}) do
+	local btn = Instance.new("TextButton")
+	btn.Position = UDim2.new(0, 20 + (i - 1) * 316, 0, 382)
+	btn.Size = UDim2.new(0, 304, 0, 56)
+	btn.BackgroundColor3 = DARK
+	btn.BorderSizePixel = 0
+	btn.Text = potion.Name .. "  -  " .. potion.Price .. " ouro"
+	btn.TextColor3 = potion.Color
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 18
+	btn.AutoButtonColor = true
+	btn.Parent = shopPanel
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 10)
+	corner.Parent = btn
+	local action = potion.Action
+	btn.MouseButton1Click:Connect(function()
+		BuyCrateRemote:FireServer(action)
+	end)
+end
+label(shopPanel, "Raridades: Comum > Incomum > Raro > Epico > Mitico > Lendario > Galactico > Ancestral",
+	UDim2.new(0, 20, 0, 452), UDim2.new(1, -40, 0, 22), 13, Color3.fromRGB(200, 200, 220))
+label(shopPanel, "O equipamento vai pro inventario (tecla I). Clique nele pra equipar.",
+	UDim2.new(0, 20, 0, 478), UDim2.new(1, -40, 0, 22), 13, Color3.fromRGB(190, 190, 205))
+
+-- revelacao da caixa: painel grande na cor da raridade + explosao de UI
+local revealPanel = frame(gui, "CrateReveal", UDim2.new(0.5, -230, 0.5, -180), UDim2.new(0, 460, 0, 360))
+revealPanel.Visible = false
+revealPanel.ZIndex = 10
+local revealStripe = frame(revealPanel, "Stripe", UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0, 18),
+	Color3.fromRGB(255, 255, 255))
+revealStripe.ZIndex = 11
+local revealCrate = label(revealPanel, "Caixa", UDim2.new(0, 20, 0, 34), UDim2.new(1, -40, 0, 26), 17,
+	Color3.fromRGB(200, 200, 220))
+revealCrate.TextXAlignment = Enum.TextXAlignment.Center
+local revealRarity = label(revealPanel, "LENDARIO!", UDim2.new(0, 20, 0, 66), UDim2.new(1, -40, 0, 48), 40)
+revealRarity.TextXAlignment = Enum.TextXAlignment.Center
+local revealName = label(revealPanel, "Item", UDim2.new(0, 20, 0, 124), UDim2.new(1, -40, 0, 36), 26)
+revealName.TextXAlignment = Enum.TextXAlignment.Center
+revealName.TextWrapped = true
+local revealStats = label(revealPanel, "", UDim2.new(0, 30, 0, 172), UDim2.new(1, -60, 0, 70), 18,
+	Color3.fromRGB(230, 230, 245))
+revealStats.TextXAlignment = Enum.TextXAlignment.Center
+revealStats.TextWrapped = true
+local revealClose = Instance.new("TextButton")
+revealClose.Position = UDim2.new(0.5, -110, 1, -74)
+revealClose.Size = UDim2.new(0, 220, 0, 52)
+revealClose.BackgroundColor3 = Color3.fromRGB(70, 160, 90)
+revealClose.BorderSizePixel = 0
+revealClose.Text = "Pegar! (I equipa)"
+revealClose.TextColor3 = WHITE
+revealClose.Font = Enum.Font.GothamBold
+revealClose.TextSize = 19
+revealClose.ZIndex = 11
+revealClose.Parent = revealPanel
+local revealCorner = Instance.new("UICorner")
+revealCorner.CornerRadius = UDim.new(0, 10)
+revealCorner.Parent = revealClose
+revealClose.MouseButton1Click:Connect(function()
+	revealPanel.Visible = false
+	invPanel.Visible = true
+end)
+
+local function uiBurst(color, count)
+	for _ = 1, count do
+		local dot = frame(gui, "Burst", UDim2.new(0.5, 0, 0.5, 0), UDim2.new(0, 12, 0, 12), color)
+		dot.ZIndex = 9
+		local angle = math.random() * math.pi * 2
+		local dist = math.random(140, 340)
+		local target = UDim2.new(0.5, math.cos(angle) * dist, 0.5, math.sin(angle) * dist)
+		local tween = TweenService:Create(dot,
+			TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Position = target, Size = UDim2.new(0, 0, 0, 0), BackgroundTransparency = 1 })
+		tween:Play()
+		tween.Completed:Connect(function()
+			dot:Destroy()
+		end)
+	end
+end
+
+CrateResultRemote.OnClientEvent:Connect(function(crateName, item)
+	local rarity = Data.RarityByName[item.Rarity] or Data.Rarities[1]
+	local color = Color3.fromRGB(rarity.Color[1], rarity.Color[2], rarity.Color[3])
+	revealStripe.BackgroundColor3 = color
+	revealCrate.Text = "Voce abriu: " .. crateName
+	revealRarity.Text = string.upper(item.Rarity) .. "!"
+	revealRarity.TextColor3 = color
+	revealName.Text = item.Name
+	local st = item.Stats or {}
+	local lines = {}
+	if (st.Damage or 0) > 0 then table.insert(lines, "+" .. st.Damage .. " dano") end
+	if (st.Defense or 0) > 0 then table.insert(lines, "+" .. st.Defense .. " defesa") end
+	if (st.Health or 0) > 0 then table.insert(lines, "+" .. st.Health .. " HP") end
+	if (st.Mana or 0) > 0 then table.insert(lines, "+" .. st.Mana .. " mana") end
+	if (st.Speed or 0) > 0 then table.insert(lines, "+" .. st.Speed .. " velocidade") end
+	revealStats.Text = (item.Slot or "Equipamento") .. "\n" .. table.concat(lines, "   ")
+	revealPanel.Visible = true
+	uiBurst(color, 18 + rarity.Tier * 8)
+end)
 
 -- botoes na tela (ajuda no celular)
 local function screenButton(text, x)
@@ -29490,6 +30167,9 @@ screenButton("Herois (C)", -126).MouseButton1Click:Connect(function()
 end)
 screenButton("Itens (I)", -246).MouseButton1Click:Connect(function()
 	invPanel.Visible = not invPanel.Visible
+end)
+screenButton("Loja (B)", -366).MouseButton1Click:Connect(function()
+	shopPanel.Visible = not shopPanel.Visible
 end)
 
 -- entrada: ataque e poderes
@@ -29530,6 +30210,9 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	elseif input.KeyCode == Enum.KeyCode.I or input.KeyCode == Enum.KeyCode.Tab then
 		invPanel.Visible = not invPanel.Visible
 		return
+	elseif input.KeyCode == Enum.KeyCode.B then
+		shopPanel.Visible = not shopPanel.Visible
+		return
 	end
 	if processed then
 		return
@@ -29568,7 +30251,11 @@ RunService.RenderStepped:Connect(function()
 	local xpNeed = Data.XPForLevel(level)
 	xpFill.Size = UDim2.new(math.clamp(xp / xpNeed, 0, 1), 0, 1, 0)
 	xpLabel.Text = "XP " .. xp .. "/" .. xpNeed
-	invBonus.Text = "Bonus de dano: +" .. (player:GetAttribute("BonusDamage") or 0)
+	invBonus.Text = "Bonus: +" .. (player:GetAttribute("BonusDamage") or 0) .. " dano  +"
+		.. (player:GetAttribute("BonusDefense") or 0) .. " defesa  +"
+		.. (player:GetAttribute("BonusHealth") or 0) .. " HP  +"
+		.. (player:GetAttribute("BonusMana") or 0) .. " mana  +"
+		.. (player:GetAttribute("BonusSpeed") or 0) .. " veloc."
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
@@ -29580,6 +30267,12 @@ RunService.RenderStepped:Connect(function()
 		entry.Lock.Text = locked and ("Bloqueado - nivel " .. entry.Hero.UnlockLevel) or "Liberado"
 		entry.Button.BackgroundTransparency = locked and 0.45 or 0
 	end
+	shopGold.Text = "Seu ouro: " .. gold .. "   (mate monstros pra juntar mais)"
+	for _, entry in ipairs(crateButtons) do
+		entry.Price.TextColor3 = gold >= entry.Crate.Price
+			and Color3.fromRGB(255, 215, 110) or Color3.fromRGB(255, 110, 110)
+		entry.Button.BackgroundTransparency = gold >= entry.Crate.Price and 0 or 0.35
+	end
 	if os.clock() > toastUntil then
 		toastLabel.Text = ""
 	end
@@ -29589,19 +30282,19 @@ end)
         </Properties>
       </Item>
     </Item>
-    <Item class="StarterCharacterScripts" referent="RBX2079">
+    <Item class="StarterCharacterScripts" referent="RBX2081">
       <Properties>
         <string name="Name">StarterCharacterScripts</string>
       </Properties>
     </Item>
   </Item>
-  <Item class="StarterGui" referent="RBX2080">
+  <Item class="StarterGui" referent="RBX2082">
     <Properties>
       <string name="Name">StarterGui</string>
       <bool name="ResetPlayerGuiOnSpawn">true</bool>
     </Properties>
   </Item>
-  <Item class="Players" referent="RBX2081">
+  <Item class="Players" referent="RBX2083">
     <Properties>
       <string name="Name">Players</string>
       <bool name="CharacterAutoLoads">true</bool>

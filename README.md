@@ -1,4 +1,4 @@
-EUDORA NO ROBLOX - v3 (vila completa + assets gratuitos do Roblox)
+EUDORA NO ROBLOX - v4 (animacoes de golpe + particulas + loja de caixas)
 ==============================
 
 COMO ABRIR E JOGAR (2 minutos)
@@ -17,7 +17,45 @@ CONTROLES
 - C .................. escolher heroi (ou botao "Herois" na tela)
 - I ou Tab ........... inventario (ou botao "Itens" na tela);
                        clique num item pra usar pocao ou equipar
+- B .................. LOJA de caixas (ou botao "Loja (B)" na tela).
+                       Tecla B de proposito: nao conflita com
+                       Q/E/R/F/G (poderes), C (herois) nem I (itens)
 - Camera: botao direito do mouse + arrastar; zoom na rodinha.
+
+O QUE MUDOU NA V4
+-----------------
+- ANIMACAO DE GOLPE: quem tem arma de mao (Francisco, Heroi Base,
+  Thiago) levanta a arma e corta pra frente e pro lado; quem tem
+  cajado (Francisca, Timoteo) levanta o cajado PRA CIMA e varre
+  pro LADO; Paulo dedilha o violao rapido; cura levanta a mao;
+  poder assinatura (G) gira o corpo inteiro. A arma deixa um
+  RASTRO brilhante na cor do heroi durante o golpe.
+- PARTICULAS E EFEITOS: explosao de particulas na cor de cada
+  poder, anel de choque no chao nos poderes em area, rastro nos
+  projeteis, brilho verde na cura, numero de dano flutuando
+  (vermelho e maior quando e critico, 15% de chance com +60%),
+  explosao ao matar monstro, ao subir de nivel, ao abrir o bau
+  e ao pegar drop.
+- LOJA DE CAIXAS (tecla B ou botao "Loja (B)"): o ouro dos
+  monstros compra caixas de equipamento:
+    Caixa Comum ...... 100 ouro     Caixa Mitica ..... 4.000
+    Caixa Incomum .... 250          Caixa Lendaria ... 10.000
+    Caixa Rara ....... 600          Caixa Galactica .. 25.000
+    Caixa Epica ...... 1.500        Caixa Ancestral .. 60.000
+  Raridades: Comum, Incomum, Raro, Epico, Mitico, Lendario,
+  Galactico e Ancestral. Caixa melhor = raridade maior, e sempre
+  ha chance pequena de vir ACIMA do nivel da caixa. Ao abrir,
+  aparece a revelacao grande na cor da raridade com explosao de
+  particulas; o equipamento (arma, armadura, anel, botas ou
+  reliquia) vai pro inventario (tecla I) e da bonus de dano,
+  defesa, HP, mana e velocidade ao equipar. A loja tambem vende
+  Pocao de Vida e Pocao de Mana por 60 ouro. O servidor controla
+  ouro e sorteio (nao da pra trapacear pelo cliente).
+- DROPS MELHORES: monstros podem dropar ate Ancestral (bem raro);
+  mini-chefe dropa Epico pra cima; chefao sempre Lendario pra
+  cima, com chance de Galactico e Ancestral.
+- DEFESA funciona: equipamento com defesa reduz o dano recebido.
+
 
 O QUE MUDOU NA V3
 -----------------
@@ -114,11 +152,10 @@ O QUE AINDA NAO TEM (proximos passos)
 - Modelos 3D dos personagens (por enquanto: cores + acessorios
   simples sobre o avatar do Roblox; da pra importar os FBX do
   Blender depois pelo Asset Manager).
-- Animacoes proprias de ataque/conjuracao (usa as do avatar).
 - Salvar progresso entre sessoes (DataStore) - hoje nivel/ouro
   recomecam ao sair. E o proximo passo natural.
-- Loja de poderes com ouro, builds e mais ilhas (Floresta,
-  Deserto, Caverna, Cemiterio) igual a versao Unity.
+- Loja de poderes com ouro e mais ilhas (Floresta, Deserto,
+  Caverna, Cemiterio) igual a versao Unity.
 - Sons e musicas.
 
 ESTRUTURA DOS ARQUIVOS
