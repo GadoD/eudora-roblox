@@ -65,8 +65,9 @@ MAT = dict(plastic=256, smooth=272, neon=288, wood=512, planks=528, marble=784,
 SHAPE = {"ball": 0, "block": 1, "cylinder": 2}  # Enum.PartType (v1: trocado, chao/parede viravam esfera)
 
 def part(name, size, pos, color, mat="smooth", shape="block", ry=0, rx=0, rz=0,
-         collide=True, transparency=0, children=None, cls="Part"):
+         collide=True, transparency=0, children=None, cls="Part", cast_shadow=True):
     props = [p_bool("Anchored", True), p_bool("CanCollide", collide),
+             p_bool("CastShadow", cast_shadow),
              p_bool("CanQuery", True), p_bool("CanTouch", True),
              p_color("Color3uint8", color) if False else p_color("Color", color),
              p_token("Material", MAT[mat]), p_vec3("size", size),
@@ -105,9 +106,10 @@ def particulas(color_rate=14):
         p_float("LightEmission", 0.8), p_float("LightInfluence", 0),
         p_float("ZOffset", 0.5)])
 
-def caixa(nome, size, pos, color, mat="smooth", ry=0, rz=0, collide=True, transparency=0, children=None):
+def caixa(nome, size, pos, color, mat="smooth", ry=0, rz=0, collide=True, transparency=0, children=None,
+          cast_shadow=True):
     return part(nome, size, pos, color, mat, ry=ry, rz=rz, collide=collide,
-                transparency=transparency, children=children)
+                transparency=transparency, children=children, cast_shadow=cast_shadow)
 
 def cilindro_v(nome, diametro, altura, pos, color, mat="smooth", collide=True, transparency=0, children=None):
     return disc(nome, diametro, altura, pos, color, mat, collide=collide,
@@ -325,88 +327,92 @@ def portal(name, x, z, color, text, ry=0):
                   collide=False, transparency=0.32, children=children))
     return Item("Model", "Portal_" + name, [], g)
 
-# v6.5: paredes altas tematicas fechando o caminho de cada mundo
-# (pedido do Jealiton: nao cair pra fora do mapa). Caminho: x cx+-9.5
-# livre, z de -72.5 (atras do portao do chefao) ate 64.5 (atras do
-# portal de voltar). Altura 14 a partir do chao da ilha (y=2): nao
-# da pra pular por cima. Segmentos longos = poucas parts.
+# v6.6: cercas baixas tematicas bem afastadas (a parede alta da v6.5
+# ficou claustrofobica). Cerca visivel de ~5,5 studs a cx+-32 (antes
+# parede de 14 a cx+-11): da pra ver o ceu e o cenario por cima.
+# Acima da cerca, so na borda, colisao invisivel ate ~12 studs pra
+# ninguem pular/cair pra fora do mapa.
 TEMAS_PAREDE = {
-    # tema: (cor parede, material, cor topo, cor pilar, cor detalhe, tipo detalhe)
-    "gelo":      ((196, 232, 248), "ice",    (240, 250, 255), (150, 205, 238), (140, 225, 255), "cristal"),
+    # tema: (cor cerca, material, cor topo, cor pilar, cor detalhe, tipo detalhe)
+    "gelo":      ((165, 205, 232), "ice",    (205, 232, 245), (130, 185, 222), (140, 225, 255), "cristal"),
     "vulcao":    ((52, 46, 50),    "slate",  (78, 66, 64),    (40, 36, 40),    (255, 110, 40),  "chama"),
     "sombria":   ((66, 54, 96),    "slate",  (92, 74, 130),   (52, 42, 78),    (185, 130, 255), "cristal"),
     "floresta":  ((74, 128, 70),    "grass",  (56, 105, 54),   (105, 74, 46),   (110, 200, 95),  "folha"),
-    "deserto":   ((222, 190, 138), "sand",   (198, 164, 108), (205, 172, 118), (255, 176, 92),  "chama"),
+    "deserto":   ((198, 165, 115), "sand",   (178, 145, 95),  (185, 152, 100), (255, 176, 92),  "chama"),
     "cristal":   ((120, 200, 230), "ice",    (170, 235, 252), (90, 160, 205),  (140, 240, 255), "cristal"),
     "cemiterio": ((104, 106, 118), "granite",(70, 72, 84),    (88, 90, 102),   (200, 205, 225), "tumulo"),
 }
 
+def _cerca(g, tema, cor, mat, topo, pilar_cor, detalhe, tipo, ybase,
+           size, pos, horiz):
+    """Um trecho de cerca baixa + colisao invisivel acima dela.
+    horiz=True: trecho ao longo de X (fundo); False: ao longo de Z."""
+    comp = size[0] if horiz else size[2]
+    x, z = pos
+    def tam(larg, alt):
+        return (comp, alt, larg) if horiz else (larg, alt, comp)
+    if tema == "cemiterio":
+        # muretinha de pedra + grade de ferro baixa em cima
+        g.append(caixa("CercaMundo", tam(3, 3.2), (x, ybase + 1.6, z), cor, mat))
+        g.append(caixa("GradeFerro", tam(0.7, 2.3), (x, ybase + 4.35, z),
+                       (42, 44, 54), "granite", transparency=0.3))
+        g.append(caixa("CorrimaoGrade", tam(1.1, 0.6), (x, ybase + 5.8, z),
+                       (42, 44, 54), "granite"))
+    else:
+        g.append(caixa("CercaMundo", tam(3.2, 5.5), (x, ybase + 2.75, z), cor, mat,
+                       transparency=0.25 if tema == "cristal" else 0))
+        g.append(caixa("TopoCerca", tam(4.0, 0.9), (x, ybase + 5.9, z), topo, mat))
+        # faixa do tema correndo a cerca (lava/roxa/cristal brilha)
+        g.append(caixa("FaixaCerca", tam(3.4, 0.7), (x, ybase + 4.4, z), detalhe,
+                       "neon" if tipo in ("chama", "cristal") else mat, collide=False))
+    g.append(caixa("BaseCerca", tam(4.4, 1.4), (x, ybase + 0.7, z), pilar_cor, mat))
+    # colisao invisivel acima da cerca (ate ~12 studs do chao): segura
+    # o pulo sem fechar a vista. So existe nesta borda afastada.
+    g.append(caixa("ColisaoInvisivel", tam(2, 7), (x, ybase + 9, z), (255, 255, 255),
+                   "smooth", transparency=1, cast_shadow=False))
+
 def paredes_mundo(cx, tema):
     cor, mat, topo, pilar_cor, detalhe, tipo = TEMAS_PAREDE[tema]
     g = []
-    z0, z1 = -74, 66            # pontas (centro das paredes de fundo)
+    meia = 32                   # cerca a cx+-32 (area livre de 64 de largura)
+    z0, z1 = -72, 68            # pontas (centro das cercas de fundo)
     comp = z1 - z0              # 140
     zm = (z0 + z1) / 2
-    alt, ybase = 14, 2          # chao da ilha em y=2, topo em y=16
-    for sgn in (-1, 1):         # paredes laterais
-        x = cx + 11 * sgn
-        if tema == "cemiterio":
-            # muro de pedra embaixo + grade de ferro em cima
-            g.append(caixa("ParedeMundo", (3, 7, comp), (x, ybase + 3.5, zm), cor, mat))
-            g.append(caixa("GradeFerro", (0.7, 7, comp), (x, ybase + 10.5, zm),
-                           (42, 44, 54), "granite", transparency=0.3))
-            g.append(caixa("CorrimaoGrade", (1.1, 0.7, comp), (x, ybase + 14.2, zm),
-                           (42, 44, 54), "granite"))
-        else:
-            g.append(caixa("ParedeMundo", (3, alt, comp), (x, ybase + alt / 2, zm), cor, mat,
-                           transparency=0.18 if tema == "cristal" else 0))
-            g.append(caixa("TopoParede", (4.2, 1.6, comp), (x, ybase + alt + 0.8, zm), topo, mat))
-            # faixa do tema correndo a parede (lava/roxa/cristal brilha)
-            g.append(caixa("FaixaParede", (3.3, 0.8, comp), (x, ybase + 11, zm), detalhe,
-                           "neon" if tipo in ("chama", "cristal") else mat, collide=False))
-        g.append(caixa("BaseParede", (4.2, 2, comp), (x, ybase + 1, zm), pilar_cor, mat))
+    ybase = 2                   # chao da ilha
+    for sgn in (-1, 1):         # cercas laterais afastadas
+        _cerca(g, tema, cor, mat, topo, pilar_cor, detalhe, tipo, ybase,
+               (3.2, 5.5, comp), (cx + meia * sgn, zm), horiz=False)
     for z in (z0, z1):          # fundo (atras do chefao) e inicio (atras do portal)
-        if tema == "cemiterio":
-            g.append(caixa("ParedeMundoFundo", (25, 7, 3), (cx, ybase + 3.5, z), cor, mat))
-            g.append(caixa("GradeFerroFundo", (25, 7, 0.7), (cx, ybase + 10.5, z),
-                           (42, 44, 54), "granite", transparency=0.3))
-            g.append(caixa("CorrimaoGradeFundo", (25, 0.7, 1.1), (cx, ybase + 14.2, z),
-                           (42, 44, 54), "granite"))
-        else:
-            g.append(caixa("ParedeMundoFundo", (25, alt, 3), (cx, ybase + alt / 2, z), cor, mat,
-                           transparency=0.18 if tema == "cristal" else 0))
-            g.append(caixa("TopoParedeFundo", (25, 1.6, 4.2), (cx, ybase + alt + 0.8, z), topo, mat))
-            g.append(caixa("FaixaParedeFundo", (25, 0.8, 3.3), (cx, ybase + 11, z), detalhe,
-                           "neon" if tipo in ("chama", "cristal") else mat, collide=False))
-        g.append(caixa("BaseParedeFundo", (25, 2, 4.2), (cx, ybase + 1, z), pilar_cor, mat))
-    # pilares com detalhe do tema ao longo das laterais + cantos
-    posicoes = [(cx + 11 * sgn, z) for sgn in (-1, 1)
-                for z in (-74, -51, -28, -5, 18, 41, 66)]
+        _cerca(g, tema, cor, mat, topo, pilar_cor, detalhe, tipo, ybase,
+               (2 * meia + 3, 5.5, 3.2), (cx, z), horiz=True)
+    # pilares baixos e espacados com detalhe do tema + cantos
+    posicoes = [(cx + meia * sgn, z) for sgn in (-1, 1)
+                for z in (-72, -38, -4, 30, 68)]
     for i, (x, z) in enumerate(posicoes):
-        g.append(caixa("PilarParede", (4.6, 17, 4.6), (x, ybase + 8.5, z), pilar_cor, mat))
-        g.append(caixa("CapitelParede", (5.4, 1.3, 5.4), (x, ybase + 17.6, z), topo, mat))
-        canto = z in (-74, 66)
+        g.append(caixa("PilarCerca", (4.2, 8, 4.2), (x, ybase + 4, z), pilar_cor, mat))
+        g.append(caixa("CapitelCerca", (5.0, 1.1, 5.0), (x, ybase + 8.5, z), topo, mat))
+        canto = z in (-72, 68)
         if tipo == "tumulo":
-            g.append(caixa("TumuloPilar", (2.8, 4.2, 0.9), (x, ybase + 20.3, z),
+            g.append(caixa("TumuloPilar", (2.4, 3.4, 0.8), (x, ybase + 10.7, z),
                            (168, 166, 180), "granite"))
         elif tipo == "folha":
-            g.append(part("CopaPilar", (5.6, 5.6, 5.6), (x, ybase + 20.6, z), detalhe,
+            g.append(part("CopaPilar", (5.2, 5.2, 5.2), (x, ybase + 11.4, z), detalhe,
                           "grass", shape="ball"))
         else:
-            filhos = [luz(detalhe, 1.2, 26)] if canto else []
-            g.append(part("DetalhePilar", (2.6, 2.6, 2.6), (x, ybase + 19.6, z), detalhe,
+            filhos = [luz(detalhe, 1.0, 24)] if canto else []
+            g.append(part("DetalhePilar", (2.2, 2.2, 2.2), (x, ybase + 10.2, z), detalhe,
                           "neon", shape="ball", collide=False, children=filhos))
-    return Item("Model", "ParedesMundo", [], g)
+    return Item("Model", "CercasMundo", [], g)
 
 def island(cx, ground, accent, name, portal_color, deco, tema="gelo"):
     items = [
-        part("Plataforma", (150, 4, 150), (cx, 0, 0), ground, "smooth"),
-        part("Borda", (156, 3, 156), (cx, -2.8, 0), accent, "slate"),
+        part("Plataforma", (134, 4, 150), (cx, 0, 0), ground, "smooth"),
+        part("Borda", (140, 3, 156), (cx, -2.8, 0), accent, "slate"),
         disc("PracaIlha", 34, 0.6, (cx, 2.3, 34), accent, "cobble"),
         caixa("EstradaIlha", (14, 0.5, 122), (cx, 2.25, -4), accent, "cobble"),
         portal("PortalVoltar", cx, 56, portal_color, "Voltar para a Vila"),
     ]
-    # v6.5: paredes altas tematicas fechando o caminho (sem cair do mapa)
+    # v6.6: cercas baixas afastadas (sem cair do mapa, sem claustrofobia)
     items.append(paredes_mundo(cx, tema))
     # portao do chefao no fim (z=-64), dentro das paredes
     for sgn in (-1, 1):
@@ -424,7 +430,7 @@ def island(cx, ground, accent, name, portal_color, deco, tema="gelo"):
                                      (12, 2.6), (0, 2.4, 0))]))
     items.append(part("Totem", (2, 10, 2), (cx + 7.6, 7, 42), accent, "slate",
                       children=[sign(name, (255, 255, 255), (11, 2.6), (0, 2.4, 0))]))
-    # lampioes/tochas ao longo da estrada da ilha (dentro das paredes)
+    # lampioes/tochas ao longo da estrada da ilha
     for dx, dz in [(-8.6, 20), (8.6, 20), (-8.6, -12), (8.6, -12), (-8.6, -44), (8.6, -44)]:
         items.append(lampiao(cx + dx, dz))
     spots = [(-52, -48), (52, -52), (-58, 12), (58, 6), (-30, -62), (30, -62), (-58, -28), (58, -34)]
@@ -439,8 +445,8 @@ def island(cx, ground, accent, name, portal_color, deco, tema="gelo"):
         for dx, dz in [(-42, 34), (42, 34), (-62, -8), (62, -16), (-24, 58), (24, 58)]:
             items.append(pinheiro(cx + dx, dz, (120, 190, 205), 1.05))
         items.append(Item("Model", "BonecoNeve", [], [
-            part("CorpoNeve", (5, 5, 5), (cx + 16, 4.4, 40), (248, 250, 252), "smooth", shape="ball"),
-            part("CabecaNeve", (3.4, 3.4, 3.4), (cx + 16, 8.4, 40), (248, 250, 252), "smooth", shape="ball"),
+            part("CorpoNeve", (5, 5, 5), (cx + 16, 4.4, 40), (222, 232, 240), "smooth", shape="ball"),
+            part("CabecaNeve", (3.4, 3.4, 3.4), (cx + 16, 8.4, 40), (222, 232, 240), "smooth", shape="ball"),
             caixa("Nariz", (0.5, 0.5, 2.2), (cx + 16, 8.4, 37.6), (245, 130, 50), "smooth", collide=False),
         ]))
         items.append(disc("LagoGelo", 30, 0.6, (cx - 40, 2.3, -6), (170, 225, 250), "ice", collide=False, transparency=0.15))
@@ -694,17 +700,17 @@ def build_vila_extra(items):
     # ---------- montanhas e nuvens ao fundo ----------
     for i in range(16):
         a = i * math.pi / 8
-        r = 228 + (i % 3) * 16
+        r = 205 + (i % 3) * 12
         h = 52 + (i % 4) * 14
         items.append(part("Montanha", (h, 62, 62), (math.cos(a) * r, h / 2 - 6, math.sin(a) * r),
                           (116, 124, 150), "slate", shape="cylinder", rz=math.pi / 2))
         items.append(part("NeveMontanha", (16, 30, 30), (math.cos(a) * r, h - 12, math.sin(a) * r),
-                          (246, 248, 252), "smooth", shape="cylinder", rz=math.pi / 2))
+                          (205, 216, 232), "smooth", shape="cylinder", rz=math.pi / 2))
     for i, (x, z, y) in enumerate([(-120, -90, 88), (60, -140, 96), (140, 40, 90),
                                    (-60, 120, 92), (0, -40, 104), (-170, 30, 98)]):
-        nuvem = [part("Nuvem", (34, 8, 18), (x, y, z), (252, 248, 244), "smooth",
+        nuvem = [part("Nuvem", (34, 8, 18), (x, y, z), (228, 220, 214), "smooth",
                       shape="ball", collide=False, transparency=0.18),
-                 part("Nuvem2", (22, 7, 15), (x + 16, y + 2.5, z + 3), (252, 248, 244), "smooth",
+                 part("Nuvem2", (22, 7, 15), (x + 16, y + 2.5, z + 3), (228, 220, 214), "smooth",
                       shape="ball", collide=False, transparency=0.18)]
         items.append(Item("Model", "Nuvem", [], nuvem))
     return arvores
@@ -712,7 +718,7 @@ def build_vila_extra(items):
 def build_workspace():
     items = []
     # chao da vila
-    items.append(part("Baseplate", (580, 2, 580), (0, -1, 0), (96, 168, 84), "grass"))
+    items.append(part("Baseplate", (500, 2, 500), (0, -1, 0), (72, 126, 64), "grass"))
     items.append(disc("Praca", 62, 0.8, (0, 0.4, 0), (196, 182, 160), "cobble"))
     items.append(part("CaminhoNorte", (12, 0.5, 90), (0, 0.25, -75), (186, 170, 140), "cobble"))
     items.append(part("CaminhoSul", (12, 0.5, 60), (0, 0.25, 55), (186, 170, 140), "cobble"))
@@ -812,11 +818,11 @@ def build_workspace():
                       children=[sign("Portais das Ilhas", (255, 240, 190), (10, 2.4), (0, 2.2, 0))]))
     build_vila_extra(items)
     # ilhas
-    items.append(island(600, (215, 240, 252), (120, 190, 235), "Ilha do Gelo", (120, 210, 255), (170, 225, 250), "gelo"))
+    items.append(island(600, (168, 205, 228), (105, 175, 220), "Ilha do Gelo", (120, 210, 255), (140, 200, 232), "gelo"))
     items.append(island(1200, (74, 62, 60), (235, 110, 45), "Ilha do Vulcao", (255, 120, 50), (120, 80, 70), "vulcao"))
     items.append(island(1800, (62, 52, 92), (140, 95, 220), "Ilha Sombria", (160, 100, 255), (90, 70, 130), "sombria"))
     items.append(island(2400, (70, 140, 80), (60, 190, 110), "Floresta Encantada", (80, 220, 130), (50, 130, 75), "floresta"))
-    items.append(island(3000, (232, 205, 150), (215, 175, 95), "Deserto das Ruinas", (245, 205, 110), (195, 160, 105), "deserto"))
+    items.append(island(3000, (205, 175, 122), (198, 158, 88), "Deserto das Ruinas", (245, 205, 110), (182, 146, 95), "deserto"))
     items.append(island(3600, (70, 95, 130), (110, 220, 245), "Caverna de Cristal", (110, 235, 255), (90, 170, 210), "cristal"))
     items.append(island(4200, (88, 92, 105), (160, 165, 185), "Cemiterio Antigo", (200, 205, 225), (110, 115, 135), "cemiterio"))
     return Item("Workspace", "Workspace", [
@@ -848,22 +854,32 @@ def build():
                         os.path.join(ROOT, "src/StarterPlayer/StarterPlayerScripts/HudClient.client.lua"))]),
         Item("StarterCharacterScripts", "StarterCharacterScripts"),
     ])
+    # v6.6: iluminacao de fim de tarde sem estourar (antes Brightness
+    # 2.4 + ambiente claro deixava tudo branco/claro demais). Nevoa
+    # mais perto esconde o mapa vazio ao longe.
     lighting = Item("Lighting", "Lighting", [
-        p_float("ClockTime", 16.5), p_float("Brightness", 2.4),
-        p_color("Ambient", (150, 135, 160)), p_color("OutdoorAmbient", (170, 160, 180)),
-        p_color("FogColor", (210, 190, 200)), p_float("FogEnd", 900),
+        p_float("ClockTime", 16.75), p_float("Brightness", 1.15),
+        p_float("ExposureCompensation", -0.55),
+        p_float("EnvironmentDiffuseScale", 0.55),
+        p_float("EnvironmentSpecularScale", 0.4),
+        p_color("Ambient", (88, 84, 112)), p_color("OutdoorAmbient", (105, 108, 138)),
+        p_color("FogColor", (168, 152, 172)),
+        p_float("FogStart", 160), p_float("FogEnd", 420),
         p_bool("GlobalShadows", True), p_float("GeographicLatitude", -20),
-        p_color("ColorShift_Top", (255, 214, 160)), p_color("ColorShift_Bottom", (120, 130, 190)),
+        p_color("ColorShift_Top", (255, 196, 138)), p_color("ColorShift_Bottom", (92, 104, 168)),
     ], [
         Item("Sky", "Sky", [p_int("StarCount", 1500), p_float("SunAngularSize", 14),
                             p_float("MoonAngularSize", 9)]),
-        Item("Atmosphere", "Atmosphere", [p_float("Density", 0.28), p_float("Offset", 0.2),
-                                          p_color("Color", (235, 215, 200)),
-                                          p_color("Decay", (150, 140, 190)), p_float("Glare", 0.4),
-                                          p_float("Haze", 1.2)]),
-        Item("BloomEffect", "Bloom", [p_float("Intensity", 0.35), p_float("Size", 24),
-                                      p_float("Threshold", 1.1)]),
-        Item("SunRaysEffect", "SunRays", [p_float("Intensity", 0.08), p_float("Spread", 0.7)]),
+        Item("Atmosphere", "Atmosphere", [p_float("Density", 0.38), p_float("Offset", 0.25),
+                                          p_color("Color", (214, 188, 176)),
+                                          p_color("Decay", (112, 108, 158)), p_float("Glare", 0.15),
+                                          p_float("Haze", 1.8)]),
+        Item("BloomEffect", "Bloom", [p_float("Intensity", 0.15), p_float("Size", 18),
+                                      p_float("Threshold", 1.35)]),
+        Item("SunRaysEffect", "SunRays", [p_float("Intensity", 0.04), p_float("Spread", 0.7)]),
+        Item("ColorCorrectionEffect", "ColorCorrection", [
+            p_float("Brightness", -0.06), p_float("Contrast", 0.12),
+            p_float("Saturation", 0.18), p_color("TintColor", (255, 238, 224))]),
     ])
     starter_gui = Item("StarterGui", "StarterGui", [p_bool("ResetPlayerGuiOnSpawn", True)])
     players = Item("Players", "Players", [p_bool("CharacterAutoLoads", True),

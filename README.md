@@ -1,5 +1,30 @@
-EUDORA NO ROBLOX - v6.5 (paredes nos mundos)
+EUDORA NO ROBLOX - v6.6 (objetivo compacto, cercas baixas, luz de fim de tarde)
 ==============================
+
+O QUE MUDOU NA V6.6
+--------------------------------------------
+- OBJETIVO COMPACTO: o banner enorme no meio da tela virou uma
+  barrinha fina no topo (maximo ~55% da largura, 1 linha,
+  semitransparente): seta + texto curto, ex.: "Monstros: 3/8 ->
+  mini-chefe (25 studs)" e "CHEFÃO no fim do caminho! (40 studs)".
+  A linha da bussola (Norte/Sul/Oeste/Leste) so aparece na vila,
+  bem pequena embaixo da barrinha. Nada tampa mais o meio da tela.
+- CERCAS BAIXAS E AFASTADAS NOS MUNDOS: a parede alta da v6.5
+  ficou claustrofobica, entao virou cerca tematica baixa
+  (~5,5 studs) bem mais longe do caminho (area livre de 64 de
+  largura, quase o triplo de antes): da pra ver o ceu e o cenario
+  por cima. Temas mantidos: gelo, basalto com lava, pedra roxa,
+  cerca viva, arenito, cristal translucido e grade de ferro no
+  cemiterio, com pilares baixos espacados. Acima da cerca, so na
+  borda afastada, tem colisao invisivel ate ~12 studs pra ninguem
+  pular ou cair pra fora do mapa.
+- ILUMINACAO SEM ESTOURAR: fim de tarde dourado (16h45), brilho e
+  exposicao bem menores, sombras azuladas, bloom fraco e correcao
+  de cor com um pouco mais de contraste/saturacao. Neve, gelo e
+  areia ficaram menos brancos. Nevoa mais perto esconde o mapa
+  vazio ao longe, e o chao em volta da vila e das ilhas encolheu
+  (menos mapa sobrando em volta).
+
 
 O QUE MUDOU NA V6.5
 --------------------------------------------

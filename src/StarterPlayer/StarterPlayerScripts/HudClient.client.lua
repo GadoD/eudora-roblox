@@ -1,4 +1,4 @@
--- HudClient.client.lua (LocalScript em StarterPlayerScripts) - v6.4 roleta da Forja corrigida
+-- HudClient.client.lua (LocalScript em StarterPlayerScripts) - v6.6 objetivo compacto
 -- HUD opaca e simples: barras HP/mana/XP, nivel, ouro, poderes com
 -- recarga, escolha de heroi (tecla C) e inventario (tecla I).
 
@@ -353,7 +353,7 @@ for i = 1, 5 do
 end
 
 -- aviso (toast) no topo
-local toastLabel = label(gui, "", UDim2.new(0.5, -300, 0, 26), UDim2.new(0, 600, 0, 34), 20,
+local toastLabel = label(gui, "", UDim2.new(0.5, -300, 0, 66), UDim2.new(0, 600, 0, 34), 20,
 	Color3.fromRGB(255, 230, 150))
 toastLabel.TextXAlignment = Enum.TextXAlignment.Center
 toastLabel.TextStrokeTransparency = 0.4
@@ -362,21 +362,32 @@ local questLabel = label(gui, "Missao: derrote os goblins no campo ao norte da p
 questLabel.TextXAlignment = Enum.TextXAlignment.Center
 questLabel.TextStrokeTransparency = 0.4
 questLabel.Visible = false -- substituido pelo painel de objetivo v6.1
--- Painel de objetivo: sempre visivel, com seta e distancia ate o alvo
-local objectivePanel = frame(gui, "Objetivo", UDim2.new(0.5, -330, 0, 92),
-	UDim2.new(0, 660, 0, 74))
+-- v6.6: objetivo vira barrinha fina no topo (antes era um banner
+-- enorme de 660x74 tampando a tela). Max ~55% da largura, 1 linha,
+-- semitransparente; a bussola so aparece na vila, bem pequena.
+local objectivePanel = frame(gui, "Objetivo", UDim2.new(0.5, 0, 0, 8),
+	UDim2.new(0.55, 0, 0, 34), Color3.fromRGB(24, 22, 34))
+objectivePanel.AnchorPoint = Vector2.new(0.5, 0)
+objectivePanel.BackgroundTransparency = 0.25
 objectivePanel.ZIndex = 4
-strokeOf(objectivePanel, GOLD, 2)
-local objectiveArrow = label(objectivePanel, ">", UDim2.new(0, 10, 0, 8),
-	UDim2.new(0, 52, 0, 52), 44, Color3.fromRGB(255, 215, 110))
+strokeOf(objectivePanel, GOLD, 1)
+local objectiveSize = Instance.new("UISizeConstraint")
+objectiveSize.MinSize = Vector2.new(300, 34)
+objectiveSize.MaxSize = Vector2.new(720, 34)
+objectiveSize.Parent = objectivePanel
+local objectiveArrow = label(objectivePanel, ">", UDim2.new(0, 4, 0, 3),
+	UDim2.new(0, 28, 0, 28), 26, Color3.fromRGB(255, 215, 110))
 objectiveArrow.TextXAlignment = Enum.TextXAlignment.Center
-local objectiveLabel = label(objectivePanel, "Objetivo: ...",
-	UDim2.new(0, 68, 0, 8), UDim2.new(1, -78, 0, 38), 17)
-objectiveLabel.TextWrapped = true
-local objectiveHint = label(objectivePanel,
-	"Norte: goblins | Sul: portais dos mundos | Oeste: treino | Leste: Cantinho de XP",
-	UDim2.new(0, 68, 0, 48), UDim2.new(1, -78, 0, 20), 13,
+local objectiveLabel = label(objectivePanel, "...",
+	UDim2.new(0, 36, 0, 3), UDim2.new(1, -42, 0, 28), 15)
+objectiveLabel.TextWrapped = false
+objectiveLabel.TextTruncate = Enum.TextTruncate.AtEnd
+local objectiveHint = label(gui,
+	"Norte: goblins | Sul: portais | Oeste: treino | Leste: Cantinho de XP",
+	UDim2.new(0.5, -260, 0, 44), UDim2.new(0, 520, 0, 16), 11,
 	Color3.fromRGB(190, 200, 225))
+objectiveHint.TextXAlignment = Enum.TextXAlignment.Center
+objectiveHint.TextStrokeTransparency = 0.4
 local PORTAL_POS_CLIENT = {
 	Vector3.new(-34, 4, 88), Vector3.new(0, 4, 96), Vector3.new(34, 4, 88),
 	Vector3.new(-68, 4, 88), Vector3.new(68, 4, 88), Vector3.new(-17, 4, 112),
@@ -402,10 +413,8 @@ local function updateObjective()
 				player:GetAttribute("ObjAlvoZ") or -56)
 			local nome = player:GetAttribute("ObjNome") or island.BossName
 			text = fase == "boss"
-				and ("CHEFÃO no fim do caminho: derrote " .. nome
-					.. " pra desbloquear o proximo mundo!")
-				or ("Derrote o mini-chefe " .. nome
-					.. "! Depois vem o chefao " .. island.BossName .. ".")
+				and "CHEFÃO no fim do caminho!"
+				or ("Mini-chefe: " .. nome .. "!")
 		elseif fase == "monsters" then
 			local mortes = player:GetAttribute("ObjMortes") or 0
 			local meta = player:GetAttribute("ObjMeta") or 8
@@ -431,34 +440,24 @@ local function updateObjective()
 			end
 			target = objectiveCache.Pos
 				or Vector3.new(island.Center[1], 4, -20)
-			text = "Mundo " .. idx .. " " .. island.Name .. " - Monstros: "
-				.. mortes .. "/" .. meta .. " -> mini-chefe "
-				.. island.MiniBossName .. ". Mate os " .. island.MonsterName
-				.. " do caminho (siga a seta)!"
+			text = "Monstros: " .. mortes .. "/" .. meta .. " \u{2192} mini-chefe"
 		else
 			target = Vector3.new(island.Center[1], 4, -20)
-			text = "Mundo " .. idx .. " " .. island.Name
-				.. ": mate os monstros do caminho reto. Depois do mini-chefe "
-				.. island.MiniBossName .. " vem o chefao "
-				.. island.BossName .. " no fim!"
+			text = "Mate os monstros do caminho \u{2192} mini-chefe"
 		end
 	elseif level < 3 then
 		target = Vector3.new(0, 4, -95)
-		text = "Derrote os goblins no campo ao NORTE da praca (siga a seta). "
-			.. "Clique ou Q pra bater!"
+		text = "Derrote os goblins ao norte da praca"
 	else
 		local world = math.clamp(player:GetAttribute("Mundo") or 1, 1, #Data.Islands)
 		target = PORTAL_POS_CLIENT[world]
 		text = "Entre no portal do Mundo " .. world .. " ("
-			.. Data.Islands[world].Name .. "), ao SUL da vila: "
-			.. "e so encostar no portal brilhante!"
-		if level < 20 then
-			text = text .. " XP rapido: Cantinho de XP a LESTE."
-		end
+			.. Data.Islands[world].Name .. ")"
 	end
 	local flat = Vector3.new(target.X - pos.X, 0, target.Z - pos.Z)
 	local dist = math.floor(flat.Magnitude + 0.5)
-	objectiveLabel.Text = "OBJETIVO: " .. text .. "  (" .. dist .. " studs)"
+	objectiveLabel.Text = text .. "  (" .. dist .. " studs)"
+	objectiveHint.Visible = pos.X <= 300 -- bussola so na vila
 	local camera = workspace.CurrentCamera
 	if camera and flat.Magnitude > 1 then
 		local localDir = camera.CFrame:VectorToObjectSpace(flat.Unit)
