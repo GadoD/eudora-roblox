@@ -1568,6 +1568,15 @@ UseItemRemote.OnServerEvent:Connect(function(player, index)
 		toast(player, "Usou Pocao de Mana")
 	elseif item.Kind == "equip" then
 		item.Equipped = not item.Equipped
+		if item.Equipped then
+			-- v6.2: 1 item equipado por espaco (o antigo sai sozinho)
+			for _, other in ipairs(state.Items) do
+				if other ~= item and other.Kind == "equip"
+					and other.Slot == item.Slot then
+					other.Equipped = false
+				end
+			end
+		end
 		recalcStats(player)
 		toast(player, (item.Equipped and "Equipou " or "Desequipou ") .. item.Name)
 	end
@@ -1897,8 +1906,15 @@ end
 local function publicState(player)
 	local state = playerState[player]
 	if not state then return nil end
+	local partsCopy = {}
+	for i, part in ipairs(state.Parts) do
+		local copy = {}
+		for k, v in pairs(part) do copy[k] = v end
+		copy.Equipped = state.EquippedParts[part.Slot] == part
+		partsCopy[i] = copy
+	end
 	return {
-		Pets = state.Pets, Eggs = state.Eggs, Parts = state.Parts,
+		Pets = state.Pets, Eggs = state.Eggs, Parts = partsCopy,
 		EquippedParts = state.EquippedParts, Skills = state.Skills,
 		Training = state.Training, WorldUnlocked = state.WorldUnlocked,
 		Rebirths = state.Rebirths,
@@ -2202,10 +2218,17 @@ V6ActionRemote.OnServerEvent:Connect(function(player, action, arg)
 			.. " (+" .. part.Power .. " dano) - equipe na Forja (K)")
 	elseif action == "equipPart" and type(arg) == "number" and state.Parts[arg] then
 		local part = state.Parts[arg]
-		state.EquippedParts[part.Slot] = part
-		recalcStats(player)
-		toast(player, "Equipou " .. part.Name .. " " .. part.Rarity
-			.. " no espaco " .. part.Slot)
+		if state.EquippedParts[part.Slot] == part then
+			state.EquippedParts[part.Slot] = nil
+			recalcStats(player)
+			toast(player, "Desequipou " .. part.Name .. " " .. part.Rarity
+				.. " do espaco " .. part.Slot)
+		else
+			state.EquippedParts[part.Slot] = part
+			recalcStats(player)
+			toast(player, "Equipou " .. part.Name .. " " .. part.Rarity
+				.. " no espaco " .. part.Slot)
+		end
 	elseif action == "combine" and type(arg) == "number" and state.Parts[arg] then
 		local part = state.Parts[arg]
 		if part.Tier >= 8 then

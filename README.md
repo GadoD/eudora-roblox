@@ -1,5 +1,28 @@
-EUDORA NO ROBLOX - v6.1 (correcao da interface + icones + roleta visivel + objetivo + Cantinho de XP)
+EUDORA NO ROBLOX - v6.2 (ver o que esta equipado: area EQUIPADO + selos)
 ==============================
+
+O QUE MUDOU NA V6.2 (ver o que esta equipado)
+---------------------------------------------
+- INVENTARIO (I) NOVO: no topo tem a area verde "EQUIPADO AGORA"
+  com 1 cartao pra cada espaco (Arma, Armadura, Anel, Botas,
+  Reliquia): icone, nome, raridade e bonus do item equipado, ou
+  "vazio". Clicar num cartao desequipa. Logo acima, a linha
+  "Bonus total equipado" soma tudo (+dano +defesa +HP +mana
+  +velocidade).
+- SELO EM CADA ITEM da mochila: verde "EQUIPADO" (cartao verde,
+  clique pra desequipar) ou dourado "EQUIPAR" (clique pra equipar).
+  Pocao tem selo azul "USAR". Embaixo de cada equipamento aparece a
+  comparacao com o equipado do mesmo espaco ("vs equipado: +3 dano
+  -1 defesa"), verde se for melhor no total, vermelho se for pior.
+- 1 ITEM POR ESPACO: equipar uma arma nova desequipa a antiga
+  sozinho (antes dava pra equipar duas do mesmo espaco).
+- PETS (P): area "PETS EQUIPADOS (x/3)" com os 3 espacos no topo
+  (clique pra desequipar) e selo EQUIPADO/EQUIPAR em cada pet.
+- FORJA (K): pecas equipadas com selo verde EQUIPADA, total de
+  dano das pecas no titulo, comparacao "vs equipada: +5 dano" em
+  cada peca da lista, e clicar na peca equipada desequipa.
+  (Correcao: antes o selo da peca equipada nunca aparecia na lista.)
+- Tudo atualiza NA HORA ao equipar/desequipar, sem fechar o painel.
 
 O QUE MUDOU NA V6.1 (correcao do teste da v6)
 ---------------------------------------------

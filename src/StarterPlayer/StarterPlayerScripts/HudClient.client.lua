@@ -1,4 +1,4 @@
--- HudClient.client.lua (LocalScript em StarterPlayerScripts) - v6.1 interface
+-- HudClient.client.lua (LocalScript em StarterPlayerScripts) - v6.2 equipados visiveis
 -- HUD opaca e simples: barras HP/mana/XP, nivel, ouro, poderes com
 -- recarga, escolha de heroi (tecla C) e inventario (tecla I).
 
@@ -491,20 +491,74 @@ for i, hero in ipairs(Data.Heroes) do
 	end)
 end
 
--- inventario (tecla I ou Tab): grade de itens, clique usa/equipa
-local invPanel = frame(gui, "Inventory", UDim2.new(1, -396, 0.5, -250), UDim2.new(0, 380, 0, 500))
+-- inventario (tecla I ou Tab) v6.2: area EQUIPADO no topo com os 5
+-- espacos, total de bonus, selo EQUIPADO/EQUIPAR em cada cartao e
+-- comparacao com o item equipado do mesmo espaco.
+local EQUIP_SLOTS = { "Arma", "Armadura", "Anel", "Botas", "Reliquia" }
+local GREEN = Color3.fromRGB(70, 200, 110)
+local GREEN_DARK = Color3.fromRGB(30, 62, 42)
+
+local function statsOf(item)
+	local st = (item and item.Stats) or {}
+	return {
+		Damage = st.Damage or (item and item.Bonus) or 0,
+		Defense = st.Defense or 0, Health = st.Health or 0,
+		Mana = st.Mana or 0, Speed = st.Speed or 0,
+	}
+end
+local STAT_LABELS = {
+	{ "Damage", "dano" }, { "Defense", "defesa" }, { "Health", "HP" },
+	{ "Mana", "mana" }, { "Speed", "veloc." },
+}
+local function statsText(item)
+	local st = statsOf(item)
+	local parts = {}
+	for _, def in ipairs(STAT_LABELS) do
+		if st[def[1]] > 0 then
+			table.insert(parts, "+" .. st[def[1]] .. " " .. def[2])
+		end
+	end
+	return #parts > 0 and table.concat(parts, "  ") or "sem bonus"
+end
+
+-- selo (pill) no canto superior direito do cartao
+local function badge(parent, text, bgColor)
+	local b = frame(parent, "Selo", UDim2.new(1, -104, 0, 6), UDim2.new(0, 98, 0, 22), bgColor)
+	b.ZIndex = 8
+	local l = label(b, text, UDim2.new(0, 0, 0, 1), UDim2.new(1, 0, 1, -2), 12,
+		Color3.fromRGB(18, 24, 18))
+	l.TextXAlignment = Enum.TextXAlignment.Center
+	l.ZIndex = 9
+	return b
+end
+
+local invPanel = frame(gui, "Inventory", UDim2.new(1, -616, 0.5, -282), UDim2.new(0, 600, 0, 564))
 invPanel.Visible = false
 invPanel.ZIndex = 5
-label(invPanel, "Inventario (I fecha)", UDim2.new(0, 16, 0, 12), UDim2.new(1, -70, 0, 28), 20)
+strokeOf(invPanel, GOLD, 2)
+label(invPanel, "Inventario (I fecha)", UDim2.new(0, 16, 0, 10), UDim2.new(1, -70, 0, 28), 21)
 closeButton(invPanel)
-local invBonus = label(invPanel, "Bonus dos equipamentos", UDim2.new(0, 16, 0, 44), UDim2.new(1, -32, 0, 22), 15,
-	Color3.fromRGB(255, 215, 110))
-label(invPanel, "Clique num item pra usar a pocao ou equipar/desequipar.",
-	UDim2.new(0, 16, 0, 68), UDim2.new(1, -32, 0, 20), 13, Color3.fromRGB(190, 190, 205))
+local invBonus = label(invPanel, "Bonus total equipado: nenhum ainda",
+	UDim2.new(0, 16, 0, 40), UDim2.new(1, -32, 0, 24), 16, Color3.fromRGB(160, 255, 190))
+
+-- area EQUIPADO: 1 cartao por espaco, clique no cartao desequipa
+local equippedBox = frame(invPanel, "EquipadoBox", UDim2.new(0, 12, 0, 68),
+	UDim2.new(1, -24, 0, 162), Color3.fromRGB(26, 44, 34))
+equippedBox.ZIndex = 6
+strokeOf(equippedBox, GREEN, 2)
+local equippedTitle = label(equippedBox, "EQUIPADO AGORA (clique num cartao pra desequipar)",
+	UDim2.new(0, 12, 0, 6), UDim2.new(1, -24, 0, 22), 15, Color3.fromRGB(160, 255, 190))
+equippedTitle.ZIndex = 7
+local equippedCards = frame(equippedBox, "Cartoes", UDim2.new(0, 8, 0, 32),
+	UDim2.new(1, -16, 0, 122), Color3.fromRGB(26, 44, 34))
+equippedCards.ZIndex = 6
+
+label(invPanel, "MOCHILA - clique pra EQUIPAR (ou usar pocao). Verde = ja equipado.",
+	UDim2.new(0, 16, 0, 238), UDim2.new(1, -32, 0, 20), 14, Color3.fromRGB(210, 215, 235))
 local invGrid = Instance.new("ScrollingFrame")
 invGrid.Name = "Grid"
-invGrid.Position = UDim2.new(0, 12, 0, 94)
-invGrid.Size = UDim2.new(1, -24, 1, -106)
+invGrid.Position = UDim2.new(0, 12, 0, 262)
+invGrid.Size = UDim2.new(1, -24, 1, -274)
 invGrid.BackgroundTransparency = 1
 invGrid.BorderSizePixel = 0
 invGrid.ScrollBarThickness = 6
@@ -512,12 +566,91 @@ invGrid.CanvasSize = UDim2.new(1, 0, 0, 0) -- largura 1: sem isso filhos colapsa
 invGrid.AutomaticCanvasSize = Enum.AutomaticSize.Y
 invGrid.Parent = invPanel
 local gridLayout = Instance.new("UIGridLayout")
-gridLayout.CellSize = UDim2.new(0, 168, 0, 74)
+gridLayout.CellSize = UDim2.new(0, 182, 0, 104)
 gridLayout.CellPadding = UDim2.new(0, 8, 0, 8)
 gridLayout.SortOrder = Enum.SortOrder.LayoutOrder
 gridLayout.Parent = invGrid
 
+local function rarityColorItem(item)
+	if item and item.Color then
+		return Color3.fromRGB(item.Color[1], item.Color[2], item.Color[3])
+	end
+	return Color3.fromRGB(200, 200, 200)
+end
+
 local function renderInventory(items)
+	items = items or {}
+	-- quem esta equipado em cada espaco + bonus total
+	local equippedBySlot, totals = {}, { Damage = 0, Defense = 0, Health = 0, Mana = 0, Speed = 0 }
+	for i, item in ipairs(items) do
+		if item.Kind == "equip" and item.Equipped then
+			equippedBySlot[item.Slot] = { Item = item, Index = i }
+			local st = statsOf(item)
+			for key in pairs(totals) do totals[key] += st[key] end
+		end
+	end
+	local totalParts = {}
+	for _, def in ipairs(STAT_LABELS) do
+		if totals[def[1]] > 0 then
+			table.insert(totalParts, "+" .. totals[def[1]] .. " " .. def[2])
+		end
+	end
+	invBonus.Text = "Bonus total equipado: "
+		.. (#totalParts > 0 and table.concat(totalParts, "   ") or "nenhum - equipe algo da mochila!")
+
+	-- cartoes da area EQUIPADO
+	for _, child in ipairs(equippedCards:GetChildren()) do
+		child:Destroy()
+	end
+	for sIdx, slotName in ipairs(EQUIP_SLOTS) do
+		local entry = equippedBySlot[slotName]
+		local card = Instance.new("TextButton")
+		card.Name = "Slot" .. slotName
+		card.Position = UDim2.new(0, (sIdx - 1) * 112, 0, 0)
+		card.Size = UDim2.new(0, 106, 0, 122)
+		card.BackgroundColor3 = entry and GREEN_DARK or DARK
+		card.BorderSizePixel = 0
+		card.Text = ""
+		card.AutoButtonColor = entry ~= nil
+		card.ZIndex = 7
+		card.Parent = equippedCards
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 8)
+		corner.Parent = card
+		local slotLabel = label(card, string.upper(slotName),
+			UDim2.new(0, 4, 0, 4), UDim2.new(1, -8, 0, 18), 12, GOLD)
+		slotLabel.TextXAlignment = Enum.TextXAlignment.Center
+		slotLabel.ZIndex = 8
+		if entry then
+			local item = entry.Item
+			local rc = rarityColorItem(item)
+			strokeOf(card, GREEN, 3)
+			iconBox(card, iconKindFor(item), 27, 24, 52, rc).ZIndex = 8
+			local nameL = label(card, item.Name, UDim2.new(0, 4, 0, 78),
+				UDim2.new(1, -8, 0, 28), 12)
+			nameL.TextWrapped = true
+			nameL.TextXAlignment = Enum.TextXAlignment.Center
+			nameL.ZIndex = 8
+			local stL = label(card, (item.Rarity or "") .. " " .. statsText(item),
+				UDim2.new(0, 4, 0, 104), UDim2.new(1, -8, 0, 16), 11, rc)
+			stL.TextXAlignment = Enum.TextXAlignment.Center
+			stL.ZIndex = 8
+			local index = entry.Index
+			card.MouseButton1Click:Connect(function()
+				UseItemRemote:FireServer(index) -- desequipa
+			end)
+		else
+			strokeOf(card, Color3.fromRGB(90, 95, 120), 1)
+			iconBox(card, iconKindFor({ Slot = slotName }), 27, 24, 52,
+				Color3.fromRGB(110, 115, 140)).ZIndex = 8
+			local emptyL = label(card, "vazio", UDim2.new(0, 4, 0, 82),
+				UDim2.new(1, -8, 0, 22), 14, Color3.fromRGB(150, 155, 180))
+			emptyL.TextXAlignment = Enum.TextXAlignment.Center
+			emptyL.ZIndex = 8
+		end
+	end
+
+	-- mochila
 	for _, child in ipairs(invGrid:GetChildren()) do
 		if child:IsA("TextButton") then
 			child:Destroy()
@@ -525,7 +658,7 @@ local function renderInventory(items)
 	end
 	if #items == 0 then
 		local empty = Instance.new("TextButton")
-		empty.Size = UDim2.new(0, 168, 0, 74)
+		empty.Size = UDim2.new(0, 182, 0, 104)
 		empty.BackgroundColor3 = DARK
 		empty.BorderSizePixel = 0
 		empty.Text = "Nenhum item ainda. Mate monstros e pegue os orbes coloridos!"
@@ -540,7 +673,7 @@ local function renderInventory(items)
 		local btn = Instance.new("TextButton")
 		btn.Name = "Item" .. i
 		btn.LayoutOrder = i
-		btn.BackgroundColor3 = DARK
+		btn.BackgroundColor3 = item.Equipped and GREEN_DARK or DARK
 		btn.BorderSizePixel = 0
 		btn.Text = ""
 		btn.AutoButtonColor = true
@@ -548,36 +681,59 @@ local function renderInventory(items)
 		local corner = Instance.new("UICorner")
 		corner.CornerRadius = UDim.new(0, 8)
 		corner.Parent = btn
-		local rarityColor = item.Color and Color3.fromRGB(item.Color[1], item.Color[2], item.Color[3])
-			or Color3.fromRGB(200, 200, 200)
-		local stripe = frame(btn, "Stripe", UDim2.new(0, 0, 0, 0), UDim2.new(0, 8, 1, 0), rarityColor)
+		local rarityColor = rarityColorItem(item)
+		local stripe = frame(btn, "Stripe", UDim2.new(0, 0, 0, 0), UDim2.new(0, 8, 1, 0),
+			item.Equipped and GREEN or rarityColor)
 		stripe.ZIndex = 2
-		strokeOf(btn, rarityColor, item.Equipped and 3 or 1)
+		strokeOf(btn, item.Equipped and GREEN or rarityColor, item.Equipped and 3 or 1)
 		local iconColor = (item.Kind == "potion" and Color3.fromRGB(80, 220, 110))
 			or (item.Kind == "mana" and Color3.fromRGB(70, 140, 255)) or rarityColor
-		iconBox(btn, iconKindFor(item), 14, 9, 56, iconColor)
+		iconBox(btn, iconKindFor(item), 14, 12, 58, iconColor)
+		if item.Kind == "potion" or item.Kind == "mana" then
+			badge(btn, "USAR", Color3.fromRGB(120, 200, 255))
+		elseif item.Equipped then
+			badge(btn, "EQUIPADO", GREEN)
+		else
+			badge(btn, "EQUIPAR", GOLD)
+		end
 		local title = item.Name
 		if item.Count and item.Count > 1 then
 			title = title .. " x" .. item.Count
 		end
-		label(btn, title, UDim2.new(0, 78, 0, 6), UDim2.new(1, -84, 0, 34), 14).TextWrapped = true
-		local detail
+		label(btn, title, UDim2.new(0, 80, 0, 30), UDim2.new(1, -86, 0, 34), 14).TextWrapped = true
+		local detail, detailColor
 		if item.Kind == "potion" then
-			detail = "Clique: cura 50% do HP"
+			detail, detailColor = "Clique: cura 50% do HP", rarityColor
 		elseif item.Kind == "mana" then
-			detail = "Clique: enche a mana"
+			detail, detailColor = "Clique: enche a mana", rarityColor
 		else
-			local st = item.Stats or {}
-			local parts = {}
-			if (st.Damage or item.Bonus or 0) > 0 then table.insert(parts, "+" .. (st.Damage or item.Bonus) .. " dano") end
-			if (st.Defense or 0) > 0 then table.insert(parts, "+" .. st.Defense .. " defesa") end
-			if (st.Health or 0) > 0 then table.insert(parts, "+" .. st.Health .. " HP") end
-			if (st.Mana or 0) > 0 then table.insert(parts, "+" .. st.Mana .. " mana") end
-			if (st.Speed or 0) > 0 then table.insert(parts, "+" .. st.Speed .. " veloc.") end
-			detail = (item.Rarity or "") .. " " .. (item.Slot or "") .. ": " .. table.concat(parts, " ")
-				.. (item.Equipped and "  [EQUIPADO]" or "  [clique equipa]")
+			detail = (item.Rarity or "") .. " " .. (item.Slot or "") .. ": " .. statsText(item)
+			detailColor = rarityColor
+			if item.Equipped then
+				detail = detail .. "\nClique pra DESEQUIPAR"
+			else
+				local current = equippedBySlot[item.Slot]
+				if not current then
+					detail = detail .. "\nEspaco vazio: equipa direto"
+				else
+					local mine, theirs = statsOf(item), statsOf(current.Item)
+					local diffs, net = {}, 0
+					for _, def in ipairs(STAT_LABELS) do
+						local d = mine[def[1]] - theirs[def[1]]
+						net += d
+						if d ~= 0 then
+							table.insert(diffs, (d > 0 and "+" or "") .. d .. " " .. def[2])
+						end
+					end
+					detail = detail .. "\nvs equipado: "
+						.. (#diffs > 0 and table.concat(diffs, " ") or "igual")
+					detailColor = net >= 0 and Color3.fromRGB(140, 255, 170)
+						or Color3.fromRGB(255, 150, 140)
+				end
+			end
 		end
-		label(btn, detail, UDim2.new(0, 78, 0, 40), UDim2.new(1, -84, 0, 30), 12, rarityColor).TextWrapped = true
+		label(btn, detail, UDim2.new(0, 14, 0, 72), UDim2.new(1, -20, 0, 30), 11,
+			detailColor).TextWrapped = true
 		local index = i
 		btn.MouseButton1Click:Connect(function()
 			UseItemRemote:FireServer(index)
@@ -586,7 +742,6 @@ local function renderInventory(items)
 end
 
 InventoryRemote.OnClientEvent:Connect(renderInventory)
-
 
 -- loja (tecla B): caixas de equipamento por raridade + pocoes
 local shopPanel = frame(gui, "Shop", UDim2.new(0.5, -330, 0.5, -278), UDim2.new(0, 660, 0, 556))
@@ -948,13 +1103,13 @@ local function v6Panel(name, title)
 end
 
 local rowOrder = 0
-local function rowButton(parent, iconKind, iconColor, title, subtitle, titleColor, onClick)
+local function rowButton(parent, iconKind, iconColor, title, subtitle, titleColor, onClick, opts)
 	rowOrder += 1
 	local btn = Instance.new("TextButton")
 	btn.Name = "Row" .. rowOrder
 	btn.LayoutOrder = rowOrder
 	btn.Size = UDim2.new(1, -14, 0, 62)
-	btn.BackgroundColor3 = DARK
+	btn.BackgroundColor3 = (opts and opts.Highlight) and GREEN_DARK or DARK
 	btn.BorderSizePixel = 0
 	btn.Text = ""
 	btn.AutoButtonColor = true
@@ -963,9 +1118,14 @@ local function rowButton(parent, iconKind, iconColor, title, subtitle, titleColo
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 8)
 	corner.Parent = btn
-	strokeOf(btn, iconColor or Color3.fromRGB(90, 90, 120), 1)
+	strokeOf(btn, (opts and opts.Highlight) and GREEN
+		or iconColor or Color3.fromRGB(90, 90, 120), (opts and opts.Highlight) and 3 or 1)
 	iconBox(btn, iconKind or "gem", 7, 7, 48, iconColor)
-	local titleLabel = label(btn, title, UDim2.new(0, 64, 0, 6), UDim2.new(1, -72, 0, 26), 16,
+	if opts and opts.Badge then
+		badge(btn, opts.Badge, opts.BadgeColor or GOLD).ZIndex = 9
+	end
+	local titleLabel = label(btn, title, UDim2.new(0, 64, 0, 6),
+		UDim2.new(1, (opts and opts.Badge) and -176 or -72, 0, 26), 16,
 		titleColor or WHITE)
 	titleLabel.ZIndex = 7
 	local subLabel = label(btn, subtitle or "", UDim2.new(0, 64, 0, 32),
@@ -1208,7 +1368,71 @@ local function renderV6()
 				end)
 		end
 	end
-	sectionLabel(petsScroll, "Seus pets (clique pra equipar/desequipar):")
+	local equippedPets = {}
+	for i, pet in ipairs(v6State.Pets) do
+		if pet.Equipped then
+			table.insert(equippedPets, { Pet = pet, Index = i })
+		end
+	end
+	sectionLabel(petsScroll, "PETS EQUIPADOS (" .. #equippedPets
+		.. "/3) - clique num cartao pra desequipar:")
+	rowOrder += 1
+	local petSlots = frame(petsScroll, "PetSlots", UDim2.new(0, 0, 0, 0),
+		UDim2.new(1, -14, 0, 104), Color3.fromRGB(26, 44, 34))
+	petSlots.LayoutOrder = rowOrder
+	petSlots.ZIndex = 6
+	strokeOf(petSlots, GREEN, 2)
+	for slotIdx = 1, 3 do
+		local entry = equippedPets[slotIdx]
+		local card = Instance.new("TextButton")
+		card.Name = "PetSlot" .. slotIdx
+		card.Position = UDim2.new(0, 10 + (slotIdx - 1) * 202, 0, 8)
+		card.Size = UDim2.new(0, 192, 0, 88)
+		card.BackgroundColor3 = entry and GREEN_DARK or DARK
+		card.BorderSizePixel = 0
+		card.Text = ""
+		card.AutoButtonColor = entry ~= nil
+		card.ZIndex = 7
+		card.Parent = petSlots
+		local cc = Instance.new("UICorner")
+		cc.CornerRadius = UDim.new(0, 8)
+		cc.Parent = card
+		local slotL = label(card, "PET " .. slotIdx, UDim2.new(0, 8, 0, 4),
+			UDim2.new(1, -16, 0, 18), 12, GOLD)
+		slotL.ZIndex = 8
+		if entry then
+			local pet = entry.Pet
+			local petColor = pet.Color
+				and Color3.fromRGB(pet.Color[1], pet.Color[2], pet.Color[3])
+				or rarityColor(pet.Rarity)
+			strokeOf(card, GREEN, 3)
+			iconBox(card, "pet", 10, 26, 52, petColor).ZIndex = 8
+			local nm = label(card, pet.Name .. " " .. pet.Rarity,
+				UDim2.new(0, 70, 0, 24), UDim2.new(1, -76, 0, 34), 14,
+				rarityColor(pet.Rarity))
+			nm.TextWrapped = true
+			nm.ZIndex = 8
+			local bn = label(card, "+" .. pet.Bonus .. " "
+				.. (BONUS_PT[pet.BonusKind] or pet.BonusKind) .. " - seguindo voce",
+				UDim2.new(0, 70, 0, 58), UDim2.new(1, -76, 0, 26), 12,
+				Color3.fromRGB(160, 255, 190))
+			bn.TextWrapped = true
+			bn.ZIndex = 8
+			local index = entry.Index
+			card.MouseButton1Click:Connect(function()
+				V6ActionRemote:FireServer("togglePet", index)
+			end)
+		else
+			strokeOf(card, Color3.fromRGB(90, 95, 120), 1)
+			iconBox(card, "egg", 10, 26, 52, Color3.fromRGB(110, 115, 140)).ZIndex = 8
+			local em = label(card, "vazio - equipe um pet da lista abaixo",
+				UDim2.new(0, 70, 0, 30), UDim2.new(1, -76, 0, 40), 13,
+				Color3.fromRGB(150, 155, 180))
+			em.TextWrapped = true
+			em.ZIndex = 8
+		end
+	end
+	sectionLabel(petsScroll, "Seus pets (verde = equipado; clique pra equipar/desequipar):")
 	if #v6State.Pets == 0 then
 		sectionLabel(petsScroll, "Nenhum pet ainda. Compre um ovo acima e choque!")
 	end
@@ -1217,12 +1441,15 @@ local function renderV6()
 			and Color3.fromRGB(pet.Color[1], pet.Color[2], pet.Color[3])
 			or rarityColor(pet.Rarity)
 		rowButton(petsScroll, "pet", petColor,
-			(pet.Equipped and "[EQUIPADO] " or "") .. pet.Name .. " " .. pet.Rarity,
+			pet.Name .. " " .. pet.Rarity,
 			"Bonus: +" .. pet.Bonus .. " " .. (BONUS_PT[pet.BonusKind] or pet.BonusKind)
-				.. (pet.Equipped and "  -  seguindo voce" or "  -  clique pra equipar"),
+				.. (pet.Equipped and "  -  seguindo voce (clique pra desequipar)"
+					or "  -  clique pra equipar"),
 			rarityColor(pet.Rarity), function()
 				V6ActionRemote:FireServer("togglePet", i)
-			end)
+			end, { Badge = pet.Equipped and "EQUIPADO" or "EQUIPAR",
+				BadgeColor = pet.Equipped and GREEN or GOLD,
+				Highlight = pet.Equipped })
 	end
 
 	-- Forja: roleta (acima) + pecas equipadas + lista + craft
@@ -1235,35 +1462,63 @@ local function renderV6()
 		spinInfoLabel.TextColor3 = Color3.fromRGB(255, 215, 110)
 	end
 	clearRows(forgeScroll)
-	sectionLabel(forgeScroll, "Pecas equipadas (1 por espaco, somam dano):")
+	local partsTotal = 0
+	for _, slotDef in ipairs(Data.PartSlots) do
+		local p = v6State.EquippedParts[slotDef.Slot]
+		if p then partsTotal += (p.Power or 0) end
+	end
+	sectionLabel(forgeScroll, "PECAS EQUIPADAS (1 por espaco) - total: +"
+		.. partsTotal .. " dano. Clique pra desequipar:")
 	for _, slotDef in ipairs(Data.PartSlots) do
 		local part = v6State.EquippedParts[slotDef.Slot]
 		if part then
+			-- acha o indice da peca equipada na lista pra poder desequipar
+			local equippedIndex
+			for i, p in ipairs(v6State.Parts) do
+				if p.Equipped and p.Slot == slotDef.Slot then equippedIndex = i end
+			end
 			rowButton(forgeScroll, iconKindFor(part), rarityColor(part.Rarity),
 				slotDef.Slot .. ": " .. part.Name .. " " .. part.Rarity,
-				"+" .. part.Power .. " dano equipado",
-				rarityColor(part.Rarity), function() end)
+				"+" .. part.Power .. " dano - clique pra DESEQUIPAR",
+				rarityColor(part.Rarity), function()
+					if equippedIndex then
+						V6ActionRemote:FireServer("equipPart", equippedIndex)
+					end
+				end, { Badge = "EQUIPADA", BadgeColor = GREEN, Highlight = true })
 		else
 			rowButton(forgeScroll, iconKindFor({ Name = slotDef.Slot, Slot = slotDef.Slot }),
 				Color3.fromRGB(120, 125, 150),
 				slotDef.Slot .. ": nada equipado",
 				"Gire a roleta pra ganhar uma peca deste espaco",
-				Color3.fromRGB(170, 175, 200), function() end)
+				Color3.fromRGB(170, 175, 200), function() end,
+				{ Badge = "VAZIO", BadgeColor = Color3.fromRGB(150, 155, 180) })
 		end
 	end
-	sectionLabel(forgeScroll, "Suas pecas (clique pra equipar):")
+	sectionLabel(forgeScroll, "Suas pecas (verde = equipada; clique pra equipar/desequipar):")
 	if #v6State.Parts == 0 then
 		sectionLabel(forgeScroll, "Nenhuma peca ainda. Aperte GIRAR A ROLETA acima!")
 	end
 	for i, part in ipairs(v6State.Parts) do
-		local equipped = v6State.EquippedParts[part.Slot] == part
+		-- v6.2: servidor manda part.Equipped (comparar tabelas pela rede
+		-- nao funciona: viram copias separadas)
+		local equipped = part.Equipped == true
+		local current = v6State.EquippedParts[part.Slot]
+		local compare
+		if equipped then
+			compare = "clique pra DESEQUIPAR"
+		elseif not current then
+			compare = "espaco vazio: equipa direto"
+		else
+			local d = (part.Power or 0) - (current.Power or 0)
+			compare = "vs equipada: " .. (d >= 0 and "+" or "") .. d .. " dano"
+		end
 		rowButton(forgeScroll, iconKindFor(part), rarityColor(part.Rarity),
-			(equipped and "[EQUIPADA] " or "") .. part.Name .. " " .. part.Rarity,
-			"Espaco " .. part.Slot .. "  -  +" .. part.Power
-				.. " dano  -  clique pra equipar",
+			part.Name .. " " .. part.Rarity,
+			"Espaco " .. part.Slot .. "  -  +" .. part.Power .. " dano  -  " .. compare,
 			rarityColor(part.Rarity), function()
 				V6ActionRemote:FireServer("equipPart", i)
-			end)
+			end, { Badge = equipped and "EQUIPADA" or "EQUIPAR",
+				BadgeColor = equipped and GREEN or GOLD, Highlight = equipped })
 		rowButton(forgeScroll, "gem", Color3.fromRGB(200, 200, 220),
 			"Craft: fundir 3x " .. part.Slot .. " " .. part.Rarity,
 			"Vira 1 peca da raridade acima (precisa ter 3 iguais)",
