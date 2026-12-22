@@ -1,4 +1,4 @@
--- HudClient.client.lua (LocalScript em StarterPlayerScripts)
+-- HudClient.client.lua (LocalScript em StarterPlayerScripts) - v6.1 interface
 -- HUD opaca e simples: barras HP/mana/XP, nivel, ouro, poderes com
 -- recarga, escolha de heroi (tecla C) e inventario (tecla I).
 
@@ -21,11 +21,14 @@ local CrateResultRemote = Remotes:WaitForChild("CrateResult")
 local V6ActionRemote = Remotes:WaitForChild("V6Action")
 local V6UpdateRemote = Remotes:WaitForChild("V6Update")
 local V6ResultRemote = Remotes:WaitForChild("V6Result")
+local AdminRemote = Remotes:WaitForChild("AdminAction")
 local TweenService = game:GetService("TweenService")
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "EudoraHud"
 gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.DisplayOrder = 5
 gui.Parent = player:WaitForChild("PlayerGui")
 
 local DARK = Color3.fromRGB(28, 26, 38)
@@ -58,6 +61,262 @@ local function label(parent, text, pos, size, textSize, color)
 	l.TextXAlignment = Enum.TextXAlignment.Left
 	l.Parent = parent
 	return l
+end
+
+
+-- ===== Icones desenhados com Frames (sem imagem externa) =====
+local function shape(parent, x, y, w, h, color, rot, round)
+	local f = Instance.new("Frame")
+	f.Position = UDim2.new(0, x, 0, y)
+	f.Size = UDim2.new(0, w, 0, h)
+	f.BackgroundColor3 = color
+	f.BorderSizePixel = 0
+	f.Rotation = rot or 0
+	f.Parent = parent
+	if round then
+		local c = Instance.new("UICorner")
+		c.CornerRadius = UDim.new(0, round)
+		c.Parent = f
+	end
+	return f
+end
+
+local function strokeOf(inst, color, thick)
+	local st = Instance.new("UIStroke")
+	st.Color = color
+	st.Thickness = thick or 2
+	st.Parent = inst
+	return st
+end
+
+local STEEL = Color3.fromRGB(215, 222, 235)
+local STEEL_D = Color3.fromRGB(140, 150, 170)
+local WOOD = Color3.fromRGB(140, 95, 55)
+local WOOD_D = Color3.fromRGB(95, 62, 35)
+local GOLD = Color3.fromRGB(255, 200, 70)
+local SKIN = Color3.fromRGB(245, 200, 160)
+
+-- Desenha um icone centrado em (cx, cy) com tamanho s dentro de parent.
+local function drawIcon(parent, kind, cx, cy, s, color)
+	color = color or GOLD
+	local u = s / 100 -- unidade
+	local function sh(x, y, w, h, c, rot, round)
+		return shape(parent, cx + x * u, cy + y * u, w * u, h * u, c, rot, round and round * u)
+	end
+	if kind == "sword" then
+		sh(-6, -46, 12, 58, STEEL, 0, 4)          -- lamina
+		sh(-6, -52, 12, 12, STEEL, 45, 2)         -- ponta
+		sh(-2, -46, 4, 58, STEEL_D)               -- fio/sombra
+		sh(-24, 12, 48, 9, GOLD, 0, 3)            -- guarda
+		sh(-5, 21, 10, 22, WOOD_D, 0, 3)          -- cabo
+		sh(-8, 42, 16, 12, color, 0, 6)           -- pomo (cor da raridade)
+	elseif kind == "axe" then
+		sh(-5, -40, 10, 88, WOOD, 18, 4)          -- cabo inclinado
+		sh(2, -48, 34, 40, STEEL, 18, 10)         -- cabeca
+		sh(26, -44, 12, 32, STEEL_D, 18, 6)       -- fio
+		sh(-2, -34, 14, 14, color, 18, 4)
+	elseif kind == "staff" then
+		sh(-4, -30, 8, 80, WOOD_D, 0, 3)          -- haste
+		sh(-16, -54, 32, 32, color, 45, 6)        -- cristal
+		sh(-8, -46, 16, 16, WHITE, 45, 4)         -- brilho
+		sh(-10, -24, 20, 8, GOLD, 0, 3)           -- anel
+	elseif kind == "guitar" then
+		sh(-30, 2, 52, 52, Color3.fromRGB(185, 120, 65), 0, 26)  -- corpo
+		sh(-18, 14, 28, 28, Color3.fromRGB(90, 55, 30), 0, 14)   -- boca
+		sh(8, -46, 12, 58, WOOD_D, 32, 3)         -- braco
+		sh(30, -56, 16, 18, WOOD, 32, 4)          -- mao
+	elseif kind == "shield" then
+		sh(-28, -42, 56, 62, color, 0, 14)
+		sh(-28, 8, 56, 40, color, 45, 10)
+		sh(-20, -34, 40, 54, STEEL_D, 0, 10)
+		sh(-4, -30, 8, 62, GOLD)
+		sh(-16, -8, 32, 8, GOLD)
+	elseif kind == "armor" then
+		sh(-30, -40, 60, 70, STEEL_D, 0, 12)      -- peitoral
+		sh(-42, -42, 22, 34, STEEL, 0, 10)        -- ombreira E
+		sh(20, -42, 22, 34, STEEL, 0, 10)         -- ombreira D
+		sh(-18, -30, 36, 44, color, 0, 10)        -- emblema
+		sh(-30, 30, 60, 10, GOLD, 0, 3)           -- cinto
+	elseif kind == "ring" then
+		local ring = sh(-26, -8, 52, 52, GOLD, 0, 26)
+		strokeOf(ring, GOLD, 7 * u)
+		ring.BackgroundTransparency = 1
+		sh(-14, -46, 28, 28, color, 45, 5)        -- gema
+		sh(-6, -38, 12, 12, WHITE, 45, 3)
+	elseif kind == "boots" then
+		sh(-34, -42, 24, 62, WOOD_D, 0, 6)
+		sh(-34, 12, 40, 16, WOOD_D, 0, 6)         -- pe E
+		sh(8, -42, 24, 62, WOOD, 0, 6)
+		sh(8, 12, 40, 16, WOOD, 0, 6)            -- pe D
+		sh(-34, -46, 24, 12, color, 0, 4)
+		sh(8, -46, 24, 12, color, 0, 4)
+	elseif kind == "potion" or kind == "mana" then
+		sh(-7, -48, 14, 16, WOOD)                 -- rolha
+		sh(-8, -34, 16, 18, STEEL_D)              -- gargalo
+		sh(-28, -18, 56, 62, Color3.fromRGB(190, 225, 245), 0, 24) -- vidro
+		sh(-22, -2, 44, 42, color, 0, 18)         -- liquido
+		sh(-14, -12, 10, 26, WHITE, 0, 5)         -- brilho
+	elseif kind == "egg" then
+		sh(-28, -44, 56, 84, color, 0, 28)
+		sh(-28, -44, 56, 84, WHITE, 0, 28).BackgroundTransparency = 0.75
+		sh(-16, -20, 12, 12, GOLD, 45, 3)
+		sh(6, 2, 12, 12, GOLD, 45, 3)
+		sh(-8, 22, 12, 12, GOLD, 45, 3)
+	elseif kind == "crate" then
+		sh(-42, -34, 84, 72, WOOD, 0, 6)          -- corpo
+		sh(-46, -46, 92, 24, WOOD_D, 0, 6)        -- tampa
+		sh(-6, -46, 12, 84, color)                -- faixa vertical
+		sh(-42, -4, 84, 12, color)                -- faixa horizontal
+		sh(-11, -14, 22, 26, GOLD, 0, 4)          -- fecho
+		sh(-4, -7, 8, 10, WOOD_D, 0, 4)
+	elseif kind == "pet" then
+		sh(-30, -18, 60, 52, color, 0, 26)        -- corpo
+		sh(-34, -44, 20, 26, color, -18, 8)       -- orelha E
+		sh(14, -44, 20, 26, color, 18, 8)         -- orelha D
+		sh(-18, -6, 11, 14, DARK, 0, 5)          -- olho E
+		sh(7, -6, 11, 14, DARK, 0, 5)            -- olho D
+		sh(-5, 12, 10, 8, Color3.fromRGB(255, 140, 160), 0, 4) -- focinho
+	elseif kind == "gem" then
+		sh(-24, -30, 48, 48, color, 45, 8)
+		sh(-12, -18, 24, 24, WHITE, 45, 5)
+	elseif kind == "bow" then
+		sh(-30, -48, 12, 96, WOOD, 0, 6)
+		sh(-18, -48, 4, 96, WHITE)
+		sh(-16, -3, 52, 6, STEEL_D)               -- flecha
+		sh(30, -9, 14, 14, color, 45, 3)
+	elseif kind == "dagger" then
+		sh(-5, -44, 10, 46, STEEL, 0, 4)
+		sh(-5, -50, 10, 10, STEEL, 45, 2)
+		sh(-18, 2, 36, 8, GOLD, 0, 3)
+		sh(-4, 10, 8, 26, WOOD_D, 0, 3)
+		sh(-7, 34, 14, 12, color, 0, 6)
+	elseif kind == "spear" then
+		sh(-4, -20, 8, 70, WOOD, 0, 3)
+		sh(-10, -52, 20, 34, STEEL, 45, 4)
+		sh(-12, -22, 24, 9, color, 0, 3)
+	elseif kind == "cape" or kind == "cloak" then
+		sh(-30, -44, 60, 88, color, 0, 18)
+		sh(-30, -44, 60, 16, GOLD, 0, 8)
+		sh(-8, -20, 16, 16, GOLD, 45, 4)
+	elseif kind == "belt" then
+		sh(-44, -14, 88, 28, WOOD_D, 0, 8)
+		sh(-16, -20, 32, 40, GOLD, 0, 6)
+		sh(-8, -12, 16, 24, color, 0, 4)
+	elseif kind == "crown" then
+		sh(-36, -6, 72, 34, GOLD, 0, 6)
+		sh(-36, -38, 16, 36, GOLD, 0, 4)
+		sh(-8, -46, 16, 44, GOLD, 0, 4)
+		sh(20, -38, 16, 36, GOLD, 0, 4)
+		sh(-8, 2, 16, 16, color, 45, 4)
+	else -- generico: orbe
+		sh(-28, -28, 56, 56, color, 0, 28)
+		sh(-16, -20, 18, 18, WHITE, 0, 9)
+	end
+end
+
+-- Escolhe o desenho pelo nome/espaco do item
+local function iconKindFor(item)
+	if not item then return "gem" end
+	if item.Kind == "potion" then return "potion" end
+	if item.Kind == "mana" then return "mana" end
+	local name = string.lower(item.Name or "")
+	local function has(w) return string.find(name, w, 1, true) ~= nil end
+	if has("machado") or has("cabeca de machado") then return "axe" end
+	if has("cajado") or has("cristal de cajado") or has("haste") then return "staff" end
+	if has("violao") or has("corda") then return "guitar" end
+	if has("lanca") then return "spear" end
+	if has("arco") then return "bow" end
+	if has("adaga") then return "dagger" end
+	if has("espada") or has("lamina") or has("cabo") or has("braco") then return "sword" end
+	if has("peitoral") or has("cota") or has("tunica") then return "armor" end
+	if has("manto") then return "cloak" end
+	if has("anel") or has("amuleto") or has("talisman") then return "ring" end
+	if has("botas") or has("grevas") or has("sandalias") then return "boots" end
+	if has("cinturao") then return "belt" end
+	if has("diadema") then return "crown" end
+	if has("escudo") or has("guarda") or has("foco") or has("ponteira") then return "shield" end
+	if has("runa") or has("municao") or has("pedra") or has("cristal") or has("orbe") then return "gem" end
+	if item.Slot == "Arma" then return "sword" end
+	if item.Slot == "Armadura" then return "armor" end
+	if item.Slot == "Anel" then return "ring" end
+	if item.Slot == "Botas" then return "boots" end
+	if item.Slot == "Reliquia" then return "gem" end
+	return "gem"
+end
+
+local function iconBox(parent, kind, x, y, size, color)
+	local box = frame(parent, "Icone", UDim2.new(0, x, 0, y), UDim2.new(0, size, 0, size),
+		Color3.fromRGB(22, 20, 32))
+	strokeOf(box, color or GOLD, 2)
+	drawIcon(box, kind, size / 2, size / 2, size * 0.92, color)
+	return box
+end
+
+-- Mini personagem do heroi desenhado com Frames (cabeca, tronco, pernas,
+-- acessorio e arma), pra ele VER o personagem no cartao.
+local function heroFigure(parent, hero, cx, cy, s)
+	local primary = Color3.fromRGB(hero.Primary[1], hero.Primary[2], hero.Primary[3])
+	local secondary = Color3.fromRGB(hero.Secondary[1], hero.Secondary[2], hero.Secondary[3])
+	local accent = Color3.fromRGB(hero.Accent[1], hero.Accent[2], hero.Accent[3])
+	local accColor = Color3.fromRGB(hero.AccessoryColor[1], hero.AccessoryColor[2], hero.AccessoryColor[3])
+	local u = s / 100
+	local function sh(x, y, w, h, c, rot, round)
+		return shape(parent, cx + x * u, cy + y * u, w * u, h * u, c, rot, round and round * u)
+	end
+	if hero.Accessory == "cape" then
+		sh(-30, -34, 60, 82, accColor, 0, 16)     -- capa atras
+	end
+	sh(-22, 18, 17, 34, secondary, 0, 5)          -- perna E
+	sh(5, 18, 17, 34, secondary, 0, 5)            -- perna D
+	sh(-24, 48, 20, 9, WOOD_D, 0, 3)              -- bota E
+	sh(4, 48, 20, 9, WOOD_D, 0, 3)                -- bota D
+	sh(-26, -24, 52, 46, primary, 0, 10)          -- tronco
+	sh(-26, 12, 52, 9, GOLD, 0, 3)                -- cinto
+	sh(-8, -14, 16, 16, accent, 45, 4)            -- emblema
+	sh(-40, -22, 15, 40, primary, 8, 7)           -- braco E
+	sh(25, -22, 15, 40, primary, -8, 7)           -- braco D
+	sh(-40, 14, 14, 14, SKIN, 0, 7)               -- mao E
+	sh(26, 14, 14, 14, SKIN, 0, 7)                -- mao D
+	sh(-17, -56, 34, 34, SKIN, 0, 12)             -- cabeca
+	sh(-10, -44, 6, 8, DARK, 0, 3)                -- olho E
+	sh(4, -44, 6, 8, DARK, 0, 3)                  -- olho D
+	sh(-6, -32, 12, 4, Color3.fromRGB(170, 100, 90), 0, 2) -- boca
+	if hero.Accessory == "bandana" then
+		sh(-19, -58, 38, 13, accColor, 0, 5)
+		sh(14, -52, 10, 24, accColor, 14, 4)      -- ponta da bandana
+	elseif hero.Accessory == "scarf" then
+		sh(-20, -28, 40, 13, accColor, 0, 6)      -- cachecol
+		sh(8, -16, 13, 30, accColor, 6, 5)
+	elseif hero.Accessory == "circlet" then
+		sh(-19, -58, 38, 9, GOLD, 0, 4)           -- tiara
+		sh(-6, -56, 12, 12, accColor, 45, 3)      -- gema
+	else
+		sh(-19, -58, 38, 10, GOLD, 0, 4)          -- faixa dourada
+	end
+	local weaponKind = hero.Weapon == "axe" and "axe"
+		or hero.Weapon == "staff" and "staff"
+		or hero.Weapon == "guitar" and "guitar" or "sword"
+	drawIcon(parent, weaponKind, cx + 52 * u, cy - 6 * u, 78 * u, accent)
+end
+
+-- Auto-checagem: avisa no Output se um painel abrir sem conteudo visivel
+local function checkPanel(panel, name)
+	task.defer(function()
+		if not panel.Visible then return end
+		local visible = 0
+		for _, d in ipairs(panel:GetDescendants()) do
+			if d:IsA("GuiObject") and d.Visible and d.AbsoluteSize.X > 2
+				and d.AbsoluteSize.Y > 2 then
+				visible += 1
+			end
+		end
+		if visible < 3 then
+			warn("[Eudora] Painel " .. name .. " abriu com " .. visible
+				.. " elementos visiveis - conteudo pode estar quebrado!")
+		else
+			print("[Eudora] Painel " .. name .. " ok: " .. visible .. " elementos visiveis")
+		end
+	end)
 end
 
 local function bar(parent, y, color, text)
@@ -102,6 +361,66 @@ local questLabel = label(gui, "Missao: derrote os goblins no campo ao norte da p
 	UDim2.new(0.5, -300, 0, 62), UDim2.new(0, 600, 0, 24), 15, Color3.fromRGB(210, 225, 255))
 questLabel.TextXAlignment = Enum.TextXAlignment.Center
 questLabel.TextStrokeTransparency = 0.4
+questLabel.Visible = false -- substituido pelo painel de objetivo v6.1
+-- Painel de objetivo: sempre visivel, com seta e distancia ate o alvo
+local objectivePanel = frame(gui, "Objetivo", UDim2.new(0.5, -330, 0, 92),
+	UDim2.new(0, 660, 0, 74))
+objectivePanel.ZIndex = 4
+strokeOf(objectivePanel, GOLD, 2)
+local objectiveArrow = label(objectivePanel, ">", UDim2.new(0, 10, 0, 8),
+	UDim2.new(0, 52, 0, 52), 44, Color3.fromRGB(255, 215, 110))
+objectiveArrow.TextXAlignment = Enum.TextXAlignment.Center
+local objectiveLabel = label(objectivePanel, "Objetivo: ...",
+	UDim2.new(0, 68, 0, 8), UDim2.new(1, -78, 0, 38), 17)
+objectiveLabel.TextWrapped = true
+local objectiveHint = label(objectivePanel,
+	"Norte: goblins | Sul: portais dos mundos | Oeste: treino | Leste: Cantinho de XP",
+	UDim2.new(0, 68, 0, 48), UDim2.new(1, -78, 0, 20), 13,
+	Color3.fromRGB(190, 200, 225))
+local PORTAL_POS_CLIENT = {
+	Vector3.new(-34, 4, 88), Vector3.new(0, 4, 96), Vector3.new(34, 4, 88),
+	Vector3.new(-68, 4, 88), Vector3.new(68, 4, 88), Vector3.new(-17, 4, 112),
+	Vector3.new(17, 4, 112),
+}
+local function updateObjective()
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+	local pos = root.Position
+	local level = player:GetAttribute("Level") or 1
+	local target, text
+	if pos.X > 300 then
+		local idx = math.clamp(math.floor(pos.X / 600 + 0.5), 1, #Data.Islands)
+		local island = Data.Islands[idx]
+		target = Vector3.new(island.Center[1], 4, -56)
+		text = "Mundo " .. idx .. " " .. island.Name
+			.. ": siga o caminho ate o FIM e derrote o chefao "
+			.. island.BossName .. " no portao!"
+	elseif level < 3 then
+		target = Vector3.new(0, 4, -95)
+		text = "Derrote os goblins no campo ao NORTE da praca (siga a seta). "
+			.. "Clique ou Q pra bater!"
+	else
+		local world = math.clamp(player:GetAttribute("Mundo") or 1, 1, #Data.Islands)
+		target = PORTAL_POS_CLIENT[world]
+		text = "Entre no portal do Mundo " .. world .. " ("
+			.. Data.Islands[world].Name .. "), ao SUL da vila: "
+			.. "e so encostar no portal brilhante!"
+		if level < 20 then
+			text = text .. " XP rapido: Cantinho de XP a LESTE."
+		end
+	end
+	local flat = Vector3.new(target.X - pos.X, 0, target.Z - pos.Z)
+	local dist = math.floor(flat.Magnitude + 0.5)
+	objectiveLabel.Text = "OBJETIVO: " .. text .. "  (" .. dist .. " studs)"
+	local camera = workspace.CurrentCamera
+	if camera and flat.Magnitude > 1 then
+		local localDir = camera.CFrame:VectorToObjectSpace(flat.Unit)
+		objectiveArrow.Rotation = math.deg(math.atan2(localDir.X, -localDir.Z)) - 90
+	end
+	objectiveArrow.TextColor3 = dist <= 12
+		and Color3.fromRGB(120, 255, 150) or Color3.fromRGB(255, 215, 110)
+end
 local toastUntil = 0
 ToastRemote.OnClientEvent:Connect(function(text)
 	toastLabel.Text = text
@@ -109,7 +428,8 @@ ToastRemote.OnClientEvent:Connect(function(text)
 end)
 
 -- painel de herois (tecla C)
-local heroPanel = frame(gui, "HeroPanel", UDim2.new(0.5, -320, 0.5, -230), UDim2.new(0, 640, 0, 460))
+local heroPanel = frame(gui, "HeroPanel", UDim2.new(0.5, -320, 0.5, -240), UDim2.new(0, 640, 0, 480))
+heroPanel.ZIndex = 5
 heroPanel.Visible = false
 label(heroPanel, "Escolha seu heroi (C fecha)", UDim2.new(0, 20, 0, 14), UDim2.new(1, -40, 0, 30), 22)
 local function closeButton(panel)
@@ -138,9 +458,9 @@ for i, hero in ipairs(Data.Heroes) do
 	local row = math.floor((i - 1) / 3)
 	local btn = Instance.new("TextButton")
 	btn.Name = hero.Id
-	btn.Position = UDim2.new(0, 20 + col * 205, 0, 60 + row * 185)
-	btn.Size = UDim2.new(0, 190, 0, 170)
-	btn.BackgroundColor3 = Color3.fromRGB(hero.Primary[1], hero.Primary[2], hero.Primary[3])
+	btn.Position = UDim2.new(0, 20 + col * 205, 0, 58 + row * 198)
+	btn.Size = UDim2.new(0, 190, 0, 188)
+	btn.BackgroundColor3 = DARK
 	btn.BorderSizePixel = 0
 	btn.Text = ""
 	btn.AutoButtonColor = true
@@ -148,12 +468,22 @@ for i, hero in ipairs(Data.Heroes) do
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 10)
 	corner.Parent = btn
-	local nameL = label(btn, hero.Name, UDim2.new(0, 10, 0, 10), UDim2.new(1, -20, 0, 28), 20)
-	local classL = label(btn, hero.Class, UDim2.new(0, 10, 0, 40), UDim2.new(1, -20, 0, 22), 15)
-	local statsL = label(btn, "HP " .. hero.MaxHealth .. "  Mana " .. hero.MaxMana .. "\nDano " .. hero.Damage,
-		UDim2.new(0, 10, 0, 70), UDim2.new(1, -20, 0, 44), 14)
-	local lockL = label(btn, "", UDim2.new(0, 10, 0, 126), UDim2.new(1, -20, 0, 30), 16,
+	local primary = Color3.fromRGB(hero.Primary[1], hero.Primary[2], hero.Primary[3])
+	strokeOf(btn, primary, 3)
+	frame(btn, "FundoFigura", UDim2.new(0, 8, 0, 8), UDim2.new(1, -16, 0, 104),
+		Color3.fromRGB(52, 60, 88))
+	heroFigure(btn, hero, 82, 62, 96)
+	local nameL = label(btn, hero.Name, UDim2.new(0, 10, 0, 116), UDim2.new(1, -20, 0, 26), 20, primary)
+	nameL.TextXAlignment = Enum.TextXAlignment.Center
+	local classL = label(btn, hero.Class, UDim2.new(0, 10, 0, 140), UDim2.new(1, -20, 0, 20), 15)
+	classL.TextXAlignment = Enum.TextXAlignment.Center
+	local statsL = label(btn, "HP " .. hero.MaxHealth .. "  Mana " .. hero.MaxMana .. "  Dano " .. hero.Damage,
+		UDim2.new(0, 6, 0, 158), UDim2.new(1, -12, 0, 18), 13,
+		Color3.fromRGB(200, 205, 225))
+	statsL.TextXAlignment = Enum.TextXAlignment.Center
+	local lockL = label(btn, "", UDim2.new(0, 10, 0, 172), UDim2.new(1, -20, 0, 16), 14,
 		Color3.fromRGB(255, 120, 120))
+	lockL.TextXAlignment = Enum.TextXAlignment.Center
 	heroButtons[hero.Id] = { Button = btn, Lock = lockL, Hero = hero }
 	btn.MouseButton1Click:Connect(function()
 		ChooseHeroRemote:FireServer(hero.Id)
@@ -164,6 +494,7 @@ end
 -- inventario (tecla I ou Tab): grade de itens, clique usa/equipa
 local invPanel = frame(gui, "Inventory", UDim2.new(1, -396, 0.5, -250), UDim2.new(0, 380, 0, 500))
 invPanel.Visible = false
+invPanel.ZIndex = 5
 label(invPanel, "Inventario (I fecha)", UDim2.new(0, 16, 0, 12), UDim2.new(1, -70, 0, 28), 20)
 closeButton(invPanel)
 local invBonus = label(invPanel, "Bonus dos equipamentos", UDim2.new(0, 16, 0, 44), UDim2.new(1, -32, 0, 22), 15,
@@ -177,7 +508,7 @@ invGrid.Size = UDim2.new(1, -24, 1, -106)
 invGrid.BackgroundTransparency = 1
 invGrid.BorderSizePixel = 0
 invGrid.ScrollBarThickness = 6
-invGrid.CanvasSize = UDim2.new(0, 0, 0, 0)
+invGrid.CanvasSize = UDim2.new(1, 0, 0, 0) -- largura 1: sem isso filhos colapsam
 invGrid.AutomaticCanvasSize = Enum.AutomaticSize.Y
 invGrid.Parent = invPanel
 local gridLayout = Instance.new("UIGridLayout")
@@ -221,11 +552,15 @@ local function renderInventory(items)
 			or Color3.fromRGB(200, 200, 200)
 		local stripe = frame(btn, "Stripe", UDim2.new(0, 0, 0, 0), UDim2.new(0, 8, 1, 0), rarityColor)
 		stripe.ZIndex = 2
+		strokeOf(btn, rarityColor, item.Equipped and 3 or 1)
+		local iconColor = (item.Kind == "potion" and Color3.fromRGB(80, 220, 110))
+			or (item.Kind == "mana" and Color3.fromRGB(70, 140, 255)) or rarityColor
+		iconBox(btn, iconKindFor(item), 14, 9, 56, iconColor)
 		local title = item.Name
 		if item.Count and item.Count > 1 then
 			title = title .. " x" .. item.Count
 		end
-		label(btn, title, UDim2.new(0, 14, 0, 6), UDim2.new(1, -20, 0, 34), 14).TextWrapped = true
+		label(btn, title, UDim2.new(0, 78, 0, 6), UDim2.new(1, -84, 0, 34), 14).TextWrapped = true
 		local detail
 		if item.Kind == "potion" then
 			detail = "Clique: cura 50% do HP"
@@ -242,7 +577,7 @@ local function renderInventory(items)
 			detail = (item.Rarity or "") .. " " .. (item.Slot or "") .. ": " .. table.concat(parts, " ")
 				.. (item.Equipped and "  [EQUIPADO]" or "  [clique equipa]")
 		end
-		label(btn, detail, UDim2.new(0, 14, 0, 42), UDim2.new(1, -20, 0, 26), 12, rarityColor).TextWrapped = true
+		label(btn, detail, UDim2.new(0, 78, 0, 40), UDim2.new(1, -84, 0, 30), 12, rarityColor).TextWrapped = true
 		local index = i
 		btn.MouseButton1Click:Connect(function()
 			UseItemRemote:FireServer(index)
@@ -254,7 +589,8 @@ InventoryRemote.OnClientEvent:Connect(renderInventory)
 
 
 -- loja (tecla B): caixas de equipamento por raridade + pocoes
-local shopPanel = frame(gui, "Shop", UDim2.new(0.5, -330, 0.5, -265), UDim2.new(0, 660, 0, 530))
+local shopPanel = frame(gui, "Shop", UDim2.new(0.5, -330, 0.5, -278), UDim2.new(0, 660, 0, 556))
+shopPanel.ZIndex = 5
 shopPanel.Visible = false
 label(shopPanel, "Loja de Caixas (B fecha)", UDim2.new(0, 20, 0, 12), UDim2.new(1, -70, 0, 30), 23)
 local shopGold = label(shopPanel, "Seu ouro: 0", UDim2.new(0, 20, 0, 44), UDim2.new(1, -40, 0, 22), 16,
@@ -274,8 +610,8 @@ for i, crate in ipairs(Data.Crates) do
 	local row = math.floor((i - 1) / 4)
 	local btn = Instance.new("TextButton")
 	btn.Name = "Crate" .. i
-	btn.Position = UDim2.new(0, 20 + col * 158, 0, 98 + row * 138)
-	btn.Size = UDim2.new(0, 146, 0, 126)
+	btn.Position = UDim2.new(0, 20 + col * 158, 0, 98 + row * 166)
+	btn.Size = UDim2.new(0, 146, 0, 156)
 	btn.BackgroundColor3 = DARK
 	btn.BorderSizePixel = 0
 	btn.Text = ""
@@ -285,15 +621,16 @@ for i, crate in ipairs(Data.Crates) do
 	corner.CornerRadius = UDim.new(0, 10)
 	corner.Parent = btn
 	local color = rarityColorOf(crate.Tier)
-	frame(btn, "Topo", UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0, 14), color)
-	label(btn, "CAIXA", UDim2.new(0, 8, 0, 22), UDim2.new(1, -16, 0, 20), 14,
-		Color3.fromRGB(190, 190, 205)).TextXAlignment = Enum.TextXAlignment.Center
-	label(btn, Data.Rarities[crate.Tier].Name, UDim2.new(0, 8, 0, 42), UDim2.new(1, -16, 0, 28), 20, color)
+	strokeOf(btn, color, 2)
+	frame(btn, "Topo", UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0, 12), color)
+	iconBox(btn, "crate", 38, 18, 70, color)
+	label(btn, "CAIXA " .. string.upper(Data.Rarities[crate.Tier].Name),
+		UDim2.new(0, 4, 0, 92), UDim2.new(1, -8, 0, 24), 17, color)
 		.TextXAlignment = Enum.TextXAlignment.Center
-	local priceLabel = label(btn, crate.Price .. " ouro", UDim2.new(0, 8, 0, 76),
-		UDim2.new(1, -16, 0, 24), 17, Color3.fromRGB(255, 215, 110))
+	local priceLabel = label(btn, crate.Price .. " ouro", UDim2.new(0, 8, 0, 116),
+		UDim2.new(1, -16, 0, 22), 17, Color3.fromRGB(255, 215, 110))
 	priceLabel.TextXAlignment = Enum.TextXAlignment.Center
-	label(btn, "clique pra abrir", UDim2.new(0, 8, 0, 100), UDim2.new(1, -16, 0, 18), 12,
+	label(btn, "clique pra abrir", UDim2.new(0, 8, 0, 136), UDim2.new(1, -16, 0, 16), 12,
 		Color3.fromRGB(170, 170, 190)).TextXAlignment = Enum.TextXAlignment.Center
 	crateButtons[i] = { Button = btn, Price = priceLabel, Crate = crate }
 	local index = i
@@ -308,11 +645,11 @@ for i, potion in ipairs({
 	{ Action = "mana", Name = "Pocao de Mana", Price = 60, Color = Color3.fromRGB(70, 140, 255) },
 }) do
 	local btn = Instance.new("TextButton")
-	btn.Position = UDim2.new(0, 20 + (i - 1) * 316, 0, 382)
+	btn.Position = UDim2.new(0, 20 + (i - 1) * 316, 0, 438)
 	btn.Size = UDim2.new(0, 304, 0, 56)
 	btn.BackgroundColor3 = DARK
 	btn.BorderSizePixel = 0
-	btn.Text = potion.Name .. "  -  " .. potion.Price .. " ouro"
+	btn.Text = "      " .. potion.Name .. "  -  " .. potion.Price .. " ouro"
 	btn.TextColor3 = potion.Color
 	btn.Font = Enum.Font.GothamBold
 	btn.TextSize = 18
@@ -321,18 +658,19 @@ for i, potion in ipairs({
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 10)
 	corner.Parent = btn
+	iconBox(btn, potion.Action, 8, 6, 44, potion.Color)
 	local action = potion.Action
 	btn.MouseButton1Click:Connect(function()
 		BuyCrateRemote:FireServer(action)
 	end)
 end
 label(shopPanel, "Raridades: Comum > Incomum > Raro > Epico > Mitico > Lendario > Galactico > Ancestral",
-	UDim2.new(0, 20, 0, 452), UDim2.new(1, -40, 0, 22), 13, Color3.fromRGB(200, 200, 220))
+	UDim2.new(0, 20, 0, 502), UDim2.new(1, -40, 0, 22), 13, Color3.fromRGB(200, 200, 220))
 label(shopPanel, "O equipamento vai pro inventario (tecla I). Clique nele pra equipar.",
-	UDim2.new(0, 20, 0, 478), UDim2.new(1, -40, 0, 22), 13, Color3.fromRGB(190, 190, 205))
+	UDim2.new(0, 20, 0, 526), UDim2.new(1, -40, 0, 22), 13, Color3.fromRGB(190, 190, 205))
 
 -- revelacao da caixa: painel grande na cor da raridade + explosao de UI
-local revealPanel = frame(gui, "CrateReveal", UDim2.new(0.5, -230, 0.5, -180), UDim2.new(0, 460, 0, 360))
+local revealPanel = frame(gui, "CrateReveal", UDim2.new(0.5, -240, 0.5, -230), UDim2.new(0, 480, 0, 460))
 revealPanel.Visible = false
 revealPanel.ZIndex = 10
 local revealStripe = frame(revealPanel, "Stripe", UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0, 18),
@@ -343,10 +681,13 @@ local revealCrate = label(revealPanel, "Caixa", UDim2.new(0, 20, 0, 34), UDim2.n
 revealCrate.TextXAlignment = Enum.TextXAlignment.Center
 local revealRarity = label(revealPanel, "LENDARIO!", UDim2.new(0, 20, 0, 66), UDim2.new(1, -40, 0, 48), 40)
 revealRarity.TextXAlignment = Enum.TextXAlignment.Center
-local revealName = label(revealPanel, "Item", UDim2.new(0, 20, 0, 124), UDim2.new(1, -40, 0, 36), 26)
+local revealIcon = frame(revealPanel, "IconeGrande", UDim2.new(0.5, -80, 0, 118),
+	UDim2.new(0, 160, 0, 160), Color3.fromRGB(22, 20, 32))
+revealIcon.ZIndex = 11
+local revealName = label(revealPanel, "Item", UDim2.new(0, 20, 0, 286), UDim2.new(1, -40, 0, 36), 27)
 revealName.TextXAlignment = Enum.TextXAlignment.Center
 revealName.TextWrapped = true
-local revealStats = label(revealPanel, "", UDim2.new(0, 30, 0, 172), UDim2.new(1, -60, 0, 70), 18,
+local revealStats = label(revealPanel, "", UDim2.new(0, 30, 0, 326), UDim2.new(1, -60, 0, 56), 18,
 	Color3.fromRGB(230, 230, 245))
 revealStats.TextXAlignment = Enum.TextXAlignment.Center
 revealStats.TextWrapped = true
@@ -394,6 +735,12 @@ CrateResultRemote.OnClientEvent:Connect(function(crateName, item)
 	revealRarity.Text = string.upper(item.Rarity) .. "!"
 	revealRarity.TextColor3 = color
 	revealName.Text = item.Name
+	for _, child in ipairs(revealIcon:GetChildren()) do
+		if not child:IsA("UICorner") then child:Destroy() end
+	end
+	strokeOf(revealIcon, color, 4)
+	drawIcon(revealIcon, iconKindFor(item), 80, 80, 148, color)
+	checkPanel(revealPanel, "RevelacaoCaixa")
 	local st = item.Stats or {}
 	local lines = {}
 	if (st.Damage or 0) > 0 then table.insert(lines, "+" .. st.Damage .. " dano") end
@@ -425,12 +772,15 @@ local function screenButton(text, x)
 end
 screenButton("Herois (C)", -126).MouseButton1Click:Connect(function()
 	heroPanel.Visible = not heroPanel.Visible
+	checkPanel(heroPanel, "Herois")
 end)
 screenButton("Itens (I)", -246).MouseButton1Click:Connect(function()
 	invPanel.Visible = not invPanel.Visible
+	checkPanel(invPanel, "Inventario")
 end)
 screenButton("Loja (B)", -366).MouseButton1Click:Connect(function()
 	shopPanel.Visible = not shopPanel.Visible
+	checkPanel(shopPanel, "Loja")
 end)
 
 -- entrada: ataque e poderes
@@ -467,12 +817,15 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	end
 	if input.KeyCode == Enum.KeyCode.C then
 		heroPanel.Visible = not heroPanel.Visible
+		checkPanel(heroPanel, "Herois")
 		return
 	elseif input.KeyCode == Enum.KeyCode.I or input.KeyCode == Enum.KeyCode.Tab then
 		invPanel.Visible = not invPanel.Visible
+		checkPanel(invPanel, "Inventario")
 		return
 	elseif input.KeyCode == Enum.KeyCode.B then
 		shopPanel.Visible = not shopPanel.Visible
+		checkPanel(shopPanel, "Loja")
 		return
 	end
 	if processed then
@@ -525,7 +878,10 @@ RunService.RenderStepped:Connect(function()
 	end
 	for _, entry in pairs(heroButtons) do
 		local locked = level < entry.Hero.UnlockLevel
-		entry.Lock.Text = locked and ("Bloqueado - nivel " .. entry.Hero.UnlockLevel) or "Liberado"
+			and not player:GetAttribute("TestHeroes")
+		entry.Lock.Text = locked and ("Bloqueado - nivel " .. entry.Hero.UnlockLevel)
+			or (player:GetAttribute("TestHeroes") and level < entry.Hero.UnlockLevel
+				and "Liberado (teste)" or "Liberado")
 		entry.Button.BackgroundTransparency = locked and 0.45 or 0
 	end
 	shopGold.Text = "Seu ouro: " .. gold .. "   (mate monstros pra juntar mais)"
@@ -537,6 +893,7 @@ RunService.RenderStepped:Connect(function()
 	if os.clock() > toastUntil then
 		toastLabel.Text = ""
 	end
+	updateObjective()
 end)
 
 ----------------------------------------------------------------------
@@ -554,7 +911,9 @@ local function v6Panel(name, title)
 	local panel = frame(gui, name, UDim2.new(0.5, -330, 0.5, -270), UDim2.new(0, 660, 0, 540))
 	panel.Visible = false
 	panel.ZIndex = 5
-	label(panel, title, UDim2.new(0, 20, 0, 12), UDim2.new(1, -80, 0, 30), 22)
+	local titleLabel = label(panel, title, UDim2.new(0, 20, 0, 12), UDim2.new(1, -80, 0, 30), 22)
+	titleLabel.ZIndex = 6
+	strokeOf(panel, Color3.fromRGB(255, 215, 110), 2)
 	local close = Instance.new("TextButton")
 	close.Position = UDim2.new(1, -52, 0, 10)
 	close.Size = UDim2.new(0, 40, 0, 36)
@@ -564,6 +923,7 @@ local function v6Panel(name, title)
 	close.TextColor3 = WHITE
 	close.Font = Enum.Font.GothamBold
 	close.TextSize = 18
+	close.ZIndex = 7
 	close.Parent = panel
 	close.MouseButton1Click:Connect(function() panel.Visible = false end)
 	local scroll = Instance.new("ScrollingFrame")
@@ -572,37 +932,63 @@ local function v6Panel(name, title)
 	scroll.BackgroundTransparency = 1
 	scroll.BorderSizePixel = 0
 	scroll.ScrollBarThickness = 8
-	scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+	-- CORRECAO v6.1: CanvasSize X precisa ser 1 (escala). Com X=0 a
+	-- largura da tela de rolagem era ZERO e toda linha com largura em
+	-- escala colapsava pra nada: sobrava so o quadrado preto do painel.
+	scroll.CanvasSize = UDim2.new(1, 0, 0, 0)
 	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	scroll.ScrollBarImageColor3 = Color3.fromRGB(255, 215, 110)
+	scroll.ZIndex = 6
 	scroll.Parent = panel
 	local layout = Instance.new("UIListLayout")
 	layout.Padding = UDim.new(0, 6)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = scroll
 	return panel, scroll
 end
 
-local function rowButton(parent, text, color, onClick)
+local rowOrder = 0
+local function rowButton(parent, iconKind, iconColor, title, subtitle, titleColor, onClick)
+	rowOrder += 1
 	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1, -12, 0, 46)
+	btn.Name = "Row" .. rowOrder
+	btn.LayoutOrder = rowOrder
+	btn.Size = UDim2.new(1, -14, 0, 62)
 	btn.BackgroundColor3 = DARK
 	btn.BorderSizePixel = 0
-	btn.Text = text
-	btn.TextColor3 = color or WHITE
-	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 15
-	btn.TextWrapped = true
+	btn.Text = ""
 	btn.AutoButtonColor = true
+	btn.ZIndex = 6
 	btn.Parent = parent
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 8)
 	corner.Parent = btn
+	strokeOf(btn, iconColor or Color3.fromRGB(90, 90, 120), 1)
+	iconBox(btn, iconKind or "gem", 7, 7, 48, iconColor)
+	local titleLabel = label(btn, title, UDim2.new(0, 64, 0, 6), UDim2.new(1, -72, 0, 26), 16,
+		titleColor or WHITE)
+	titleLabel.ZIndex = 7
+	local subLabel = label(btn, subtitle or "", UDim2.new(0, 64, 0, 32),
+		UDim2.new(1, -72, 0, 26), 13, Color3.fromRGB(195, 200, 220))
+	subLabel.ZIndex = 7
+	subLabel.TextWrapped = true
 	btn.MouseButton1Click:Connect(onClick)
 	return btn
 end
 
+local function sectionLabel(parent, text)
+	rowOrder += 1
+	local l = label(parent, text, UDim2.new(0, 4, 0, 0), UDim2.new(1, -14, 0, 28), 17,
+		Color3.fromRGB(255, 215, 110))
+	l.LayoutOrder = rowOrder
+	l.ZIndex = 6
+	return l
+end
+
 local function clearRows(scroll)
+	rowOrder = 0
 	for _, child in ipairs(scroll:GetChildren()) do
-		if child:IsA("TextButton") or child:IsA("TextLabel") then
+		if child:IsA("GuiObject") then
 			child:Destroy()
 		end
 	end
@@ -620,6 +1006,140 @@ local treePanel, treeScroll = v6Panel("Arvore", "Arvore de Habilidades (T fecha)
 local petsPanel, petsScroll = v6Panel("Pets", "Pets e Ovos (P fecha) - ate 3 equipados")
 local forgePanel, forgeScroll = v6Panel("Forja", "Forja: Roleta e Craft de Pecas (K fecha)")
 
+----------------------------------------------------------------------
+-- ROLETA VISIVEL da Forja: roda circular com 8 segmentos nas cores
+-- das raridades (Comum -> Ancestral), ponteiro no topo, botao GIRAR.
+-- Ao girar, a roda roda desacelerando e para no segmento do premio.
+----------------------------------------------------------------------
+forgeScroll.Position = UDim2.new(0, 16, 0, 268)
+forgeScroll.Size = UDim2.new(1, -32, 1, -284)
+
+local wheelBox = frame(forgePanel, "RoletaBox", UDim2.new(0, 16, 0, 50),
+	UDim2.new(0, 212, 0, 212), Color3.fromRGB(22, 20, 32))
+wheelBox.ZIndex = 6
+strokeOf(wheelBox, GOLD, 2)
+local wheel = Instance.new("Frame")
+wheel.Name = "Roda"
+wheel.AnchorPoint = Vector2.new(0.5, 0.5)
+wheel.Position = UDim2.new(0.5, 0, 0.5, 6)
+wheel.Size = UDim2.new(0, 184, 0, 184)
+wheel.BackgroundColor3 = DARK
+wheel.BorderSizePixel = 0
+wheel.ZIndex = 6
+wheel.Parent = wheelBox
+local wheelCorner = Instance.new("UICorner")
+wheelCorner.CornerRadius = UDim.new(0.5, 0)
+wheelCorner.Parent = wheel
+strokeOf(wheel, GOLD, 3)
+for tier, rarity in ipairs(Data.Rarities) do
+	local segColor = Color3.fromRGB(rarity.Color[1], rarity.Color[2], rarity.Color[3])
+	local seg = Instance.new("Frame")
+	seg.Name = "Seg" .. tier
+	seg.AnchorPoint = Vector2.new(0, 0.5)
+	seg.Position = UDim2.new(0.5, 0, 0.5, 0)
+	seg.Size = UDim2.new(0, 88, 0, 62)
+	seg.BackgroundColor3 = segColor
+	seg.BorderSizePixel = 0
+	seg.Rotation = (tier - 1) * 45
+	seg.ZIndex = 6
+	seg.Parent = wheel
+	local segCorner = Instance.new("UICorner")
+	segCorner.CornerRadius = UDim.new(0, 18)
+	segCorner.Parent = seg
+	strokeOf(seg, DARK, 2)
+	local segLabel = label(seg, string.sub(rarity.Name, 1, 4),
+		UDim2.new(0, 34, 0, 20), UDim2.new(0, 52, 0, 22), 13, DARK)
+	segLabel.ZIndex = 7
+end
+local hub = shape(wheelBox, 76, 82, 60, 60, PANEL, 0, 30)
+hub.ZIndex = 8
+strokeOf(hub, GOLD, 3)
+local hubLabel = label(hub, "FORJA", UDim2.new(0, 0, 0, 19), UDim2.new(1, 0, 0, 22), 14, GOLD)
+hubLabel.TextXAlignment = Enum.TextXAlignment.Center
+hubLabel.ZIndex = 9
+local pointer = shape(wheelBox, 94, -4, 24, 24, Color3.fromRGB(255, 70, 70), 45, 4)
+pointer.ZIndex = 9
+strokeOf(pointer, WHITE, 2)
+label(forgePanel, "A roda para na cor da raridade da peca ganha!",
+	UDim2.new(0, 240, 0, 56), UDim2.new(1, -260, 0, 24), 15,
+	Color3.fromRGB(200, 205, 225)).ZIndex = 6
+local spinInfoLabel = label(forgePanel, "Giro gratis pronto!",
+	UDim2.new(0, 240, 0, 84), UDim2.new(1, -260, 0, 26), 17,
+	Color3.fromRGB(160, 255, 190))
+spinInfoLabel.ZIndex = 6
+spinInfoLabel.TextWrapped = true
+local spinButton = Instance.new("TextButton")
+spinButton.Position = UDim2.new(0, 240, 0, 116)
+spinButton.Size = UDim2.new(1, -260, 0, 66)
+spinButton.BackgroundColor3 = Color3.fromRGB(70, 160, 90)
+spinButton.BorderSizePixel = 0
+spinButton.Text = "GIRAR A ROLETA"
+spinButton.TextColor3 = WHITE
+spinButton.Font = Enum.Font.GothamBold
+spinButton.TextSize = 26
+spinButton.ZIndex = 7
+spinButton.Parent = forgePanel
+local spinCorner = Instance.new("UICorner")
+spinCorner.CornerRadius = UDim.new(0, 12)
+spinCorner.Parent = spinButton
+strokeOf(spinButton, GOLD, 2)
+local spinResultLabel = label(forgePanel, "Pecas equipadas somam dano na sua arma.",
+	UDim2.new(0, 240, 0, 192), UDim2.new(1, -260, 0, 64), 16,
+	Color3.fromRGB(255, 235, 170))
+spinResultLabel.ZIndex = 6
+spinResultLabel.TextWrapped = true
+
+local wheelSpinning = false
+spinButton.MouseButton1Click:Connect(function()
+	if wheelSpinning then return end
+	wheelSpinning = true
+	spinButton.Text = "GIRANDO..."
+	spinResultLabel.Text = "Girando a roleta..."
+	-- giro de antecipacao; o premio (V6Result) manda a parada final
+	local anticipation = TweenService:Create(wheel,
+		TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+		{ Rotation = wheel.Rotation + 540 })
+	anticipation:Play()
+	V6ActionRemote:FireServer("spin")
+	task.delay(4, function()
+		if wheelSpinning then -- sem premio (ex.: sem ouro): destrava
+			wheelSpinning = false
+			spinButton.Text = "GIRAR A ROLETA"
+		end
+	end)
+end)
+
+local function spinWheelToTier(tier, prize)
+	-- segmento do tier aponta pra direita em (tier-1)*45; ponteiro e no
+	-- topo (-90). Gira 3 voltas e desacelera ate alinhar no ponteiro.
+	local current = wheel.Rotation
+	local target = -90 - (tier - 1) * 45
+	while target < current + 1080 do
+		target += 360
+	end
+	local tween = TweenService:Create(wheel,
+		TweenInfo.new(2.6, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
+		{ Rotation = target })
+	tween:Play()
+	tween.Completed:Connect(function()
+		wheelSpinning = false
+		spinButton.Text = "GIRAR A ROLETA"
+		spinResultLabel.Text = "Voce ganhou: " .. prize.Name .. " " .. prize.Rarity
+			.. " (+" .. (prize.Power or 0) .. " dano) - equipe na lista abaixo!"
+		spinResultLabel.TextColor3 = rarityColor(prize.Rarity)
+		uiBurst(rarityColor(prize.Rarity), 24)
+	end)
+end
+
+local SKILL_ICONS = {
+	dano1 = "sword", vida1 = "armor", ouro1 = "crate", xp1 = "gem",
+	crit1 = "dagger", mana1 = "mana", vel1 = "boots", cd1 = "bow", dano2 = "axe",
+}
+local BONUS_PT = {
+	Damage = "dano", Gold = "ouro", XP = "XP", Health = "HP",
+	Mana = "mana", Speed = "velocidade",
+}
+
 local rebirthArmed = false
 local function renderV6()
 	v6Info.Text = "Mundo " .. (v6State.WorldUnlocked or 1) .. "/7 | Forca "
@@ -627,90 +1147,132 @@ local function renderV6()
 
 	-- Arvore + renascer
 	clearRows(treeScroll)
+	sectionLabel(treeScroll, "Compre com o ouro dos monstros (clique no no):")
 	for _, node in ipairs(Data.SkillNodes) do
 		local rank = v6State.Skills[node.Id] or 0
 		local cost = node.BaseCost * (rank + 1)
-		local text = node.Name .. "  [" .. rank .. "/" .. node.MaxRank .. "]  "
-			.. node.Desc .. (rank >= node.MaxRank and "  (MAX)"
-				or ("  -  " .. cost .. " ouro"))
-		if node.Requires and (v6State.Skills[node.Requires] or 0) < 1 then
-			text = text .. "  (trancado: compre o no anterior)"
-		end
-		rowButton(treeScroll, text, nil, function()
-			V6ActionRemote:FireServer("buySkill", node.Id)
-		end)
-	end
-	local rebirthText = rebirthArmed
-		and "CONFIRMAR RENASCER? Zera nivel/ouro/itens/arvore/treino/mundos. PETS FICAM. Clique de novo!"
-		or ("RENASCER (x" .. (v6State.Rebirths or 0) .. "): zera tudo, mantem os pets, +50% dano/ouro pra sempre. Precisa nivel 25 ou Mundo 3.")
-	rowButton(treeScroll, rebirthText, Color3.fromRGB(255, 220, 130), function()
-		if rebirthArmed then
-			rebirthArmed = false
-			V6ActionRemote:FireServer("rebirth")
-			treePanel.Visible = false
+		local title = node.Name .. "  [" .. rank .. "/" .. node.MaxRank .. "]"
+		local subtitle = node.Desc
+		if rank >= node.MaxRank then
+			subtitle = subtitle .. "  -  RANK MAXIMO"
+		elseif node.Requires and (v6State.Skills[node.Requires] or 0) < 1 then
+			subtitle = subtitle .. "  -  TRANCADO: compre o no anterior"
 		else
-			rebirthArmed = true
-			renderV6()
+			subtitle = subtitle .. "  -  clique: " .. cost .. " ouro"
 		end
-	end)
+		local iconColor = rank >= node.MaxRank and GOLD
+			or (rank > 0 and Color3.fromRGB(80, 220, 110) or Color3.fromRGB(150, 155, 180))
+		rowButton(treeScroll, SKILL_ICONS[node.Id] or "gem", iconColor,
+			title, subtitle, nil, function()
+				V6ActionRemote:FireServer("buySkill", node.Id)
+			end)
+	end
+	sectionLabel(treeScroll, "Renascer (prestigio):")
+	local rebirthTitle = rebirthArmed and "CONFIRMAR RENASCER? Clique de novo!"
+		or ("RENASCER  (atual: x" .. (v6State.Rebirths or 0) .. ")")
+	local rebirthSub = "Zera nivel/ouro/itens/pecas/arvore/treino/mundos. "
+		.. "PETS FICAM. +50% dano e ouro pra sempre. Precisa nivel 25 ou Mundo 3."
+	rowButton(treeScroll, "gem", GOLD, rebirthTitle, rebirthSub,
+		Color3.fromRGB(255, 220, 130), function()
+			if rebirthArmed then
+				rebirthArmed = false
+				V6ActionRemote:FireServer("rebirth")
+				treePanel.Visible = false
+			else
+				rebirthArmed = true
+				renderV6()
+			end
+		end)
 
 	-- Pets e ovos
 	clearRows(petsScroll)
+	sectionLabel(petsScroll, "Ovos: compre, choque e equipe ate 3 pets:")
+	local eggColors = {
+		Color3.fromRGB(255, 230, 200), Color3.fromRGB(150, 215, 255),
+		Color3.fromRGB(255, 200, 90),
+	}
 	for i, egg in ipairs(Data.Eggs) do
 		local count = v6State.Eggs[i] or 0
-		rowButton(petsScroll, egg.Name .. " - " .. egg.Price .. " ouro (voce tem "
-			.. count .. ")  [clique: comprar]", Color3.fromRGB(255, 230, 170), function()
-			V6ActionRemote:FireServer("buyEgg", i)
-		end)
+		rowButton(petsScroll, "egg", eggColors[i] or GOLD,
+			egg.Name .. "  -  " .. egg.Price .. " ouro",
+			"Voce tem " .. count .. " guardado(s). Clique pra comprar outro.",
+			Color3.fromRGB(255, 230, 170), function()
+				V6ActionRemote:FireServer("buyEgg", i)
+			end)
 		if count > 0 then
-			rowButton(petsScroll, "CHOCAR " .. egg.Name .. " (" .. count .. " guardado)",
+			rowButton(petsScroll, "pet", Color3.fromRGB(160, 255, 190),
+				"CHOCAR " .. egg.Name .. " (" .. count .. ")",
+				"Clique pra chocar: sai um pet com raridade e bonus!",
 				Color3.fromRGB(160, 255, 190), function()
 					V6ActionRemote:FireServer("hatch", i)
 				end)
 		end
 	end
+	sectionLabel(petsScroll, "Seus pets (clique pra equipar/desequipar):")
 	if #v6State.Pets == 0 then
-		local l = label(petsScroll, "Nenhum pet ainda. Compre um ovo e choque!",
-			UDim2.new(0, 4, 0, 0), UDim2.new(1, -12, 0, 30), 15)
-		l.LayoutOrder = 99
+		sectionLabel(petsScroll, "Nenhum pet ainda. Compre um ovo acima e choque!")
 	end
 	for i, pet in ipairs(v6State.Pets) do
-		rowButton(petsScroll, (pet.Equipped and "[EQUIPADO] " or "") .. pet.Name
-			.. " " .. pet.Rarity .. "  (+" .. pet.Bonus .. " " .. pet.BonusKind
-			.. ")  [clique: equipar/desequipar]", rarityColor(pet.Rarity), function()
+		local petColor = pet.Color
+			and Color3.fromRGB(pet.Color[1], pet.Color[2], pet.Color[3])
+			or rarityColor(pet.Rarity)
+		rowButton(petsScroll, "pet", petColor,
+			(pet.Equipped and "[EQUIPADO] " or "") .. pet.Name .. " " .. pet.Rarity,
+			"Bonus: +" .. pet.Bonus .. " " .. (BONUS_PT[pet.BonusKind] or pet.BonusKind)
+				.. (pet.Equipped and "  -  seguindo voce" or "  -  clique pra equipar"),
+			rarityColor(pet.Rarity), function()
 				V6ActionRemote:FireServer("togglePet", i)
 			end)
 	end
 
-	-- Forja: roleta + pecas + craft
+	-- Forja: roleta (acima) + pecas equipadas + lista + craft
+	if (v6State.FreeSpinIn or 0) <= 0 then
+		spinInfoLabel.Text = "Giro GRATIS pronto! (novo gratis a cada 2 min)"
+		spinInfoLabel.TextColor3 = Color3.fromRGB(160, 255, 190)
+	else
+		spinInfoLabel.Text = "Giro: 300 ouro (gratis em "
+			.. math.ceil(v6State.FreeSpinIn) .. "s)"
+		spinInfoLabel.TextColor3 = Color3.fromRGB(255, 215, 110)
+	end
 	clearRows(forgeScroll)
-	local spinText = (v6State.FreeSpinIn or 0) <= 0
-		and "GIRAR ROLETA GRATIS! (peca de arma aleatoria)"
-		or ("Girar roleta: 300 ouro (gratis em " .. math.ceil(v6State.FreeSpinIn) .. "s)")
-	rowButton(forgeScroll, spinText, Color3.fromRGB(255, 220, 130), function()
-		V6ActionRemote:FireServer("spin")
-	end)
-	local equippedText = "Equipadas: "
+	sectionLabel(forgeScroll, "Pecas equipadas (1 por espaco, somam dano):")
 	for _, slotDef in ipairs(Data.PartSlots) do
 		local part = v6State.EquippedParts[slotDef.Slot]
-		equippedText = equippedText .. slotDef.Slot .. "="
-			.. (part and (part.Rarity .. " +" .. part.Power) or "nada") .. "  "
+		if part then
+			rowButton(forgeScroll, iconKindFor(part), rarityColor(part.Rarity),
+				slotDef.Slot .. ": " .. part.Name .. " " .. part.Rarity,
+				"+" .. part.Power .. " dano equipado",
+				rarityColor(part.Rarity), function() end)
+		else
+			rowButton(forgeScroll, iconKindFor({ Name = slotDef.Slot, Slot = slotDef.Slot }),
+				Color3.fromRGB(120, 125, 150),
+				slotDef.Slot .. ": nada equipado",
+				"Gire a roleta pra ganhar uma peca deste espaco",
+				Color3.fromRGB(170, 175, 200), function() end)
+		end
 	end
-	local eqLabel = label(forgeScroll, equippedText, UDim2.new(0, 4, 0, 0),
-		UDim2.new(1, -12, 0, 30), 14, Color3.fromRGB(190, 220, 255))
-	eqLabel.TextWrapped = true
+	sectionLabel(forgeScroll, "Suas pecas (clique pra equipar):")
+	if #v6State.Parts == 0 then
+		sectionLabel(forgeScroll, "Nenhuma peca ainda. Aperte GIRAR A ROLETA acima!")
+	end
 	for i, part in ipairs(v6State.Parts) do
-		rowButton(forgeScroll, part.Name .. " " .. part.Rarity .. " (" .. part.Slot
-			.. ", +" .. part.Power .. " dano)  [clique: equipar | craft: botao abaixo]",
+		local equipped = v6State.EquippedParts[part.Slot] == part
+		rowButton(forgeScroll, iconKindFor(part), rarityColor(part.Rarity),
+			(equipped and "[EQUIPADA] " or "") .. part.Name .. " " .. part.Rarity,
+			"Espaco " .. part.Slot .. "  -  +" .. part.Power
+				.. " dano  -  clique pra equipar",
 			rarityColor(part.Rarity), function()
 				V6ActionRemote:FireServer("equipPart", i)
 			end)
-		rowButton(forgeScroll, "Craft: fundir 3x " .. part.Slot .. " " .. part.Rarity
-			.. " -> raridade acima", Color3.fromRGB(200, 200, 220), function()
+		rowButton(forgeScroll, "gem", Color3.fromRGB(200, 200, 220),
+			"Craft: fundir 3x " .. part.Slot .. " " .. part.Rarity,
+			"Vira 1 peca da raridade acima (precisa ter 3 iguais)",
+			Color3.fromRGB(200, 200, 220), function()
 				V6ActionRemote:FireServer("combine", i)
 			end)
 	end
 end
+
 
 V6UpdateRemote.OnClientEvent:Connect(function(data)
 	if type(data) == "table" then
@@ -726,18 +1288,41 @@ spinLabel.TextXAlignment = Enum.TextXAlignment.Center
 spinLabel.TextStrokeTransparency = 0.3
 V6ResultRemote.OnClientEvent:Connect(function(kind, prize)
 	if type(prize) ~= "table" then return end
-	task.spawn(function()
-		for i = 1, 14 do
-			local fake = Data.Rarities[math.random(1, #Data.Rarities)]
-			spinLabel.Text = (kind == "pet" and "Chocando... " or "Roleta... ") .. fake.Name
-			spinLabel.TextColor3 = rarityColor(fake.Name)
-			task.wait(0.07 + i * 0.012)
-		end
-		spinLabel.Text = prize.Name .. " " .. prize.Rarity .. "!"
-		spinLabel.TextColor3 = rarityColor(prize.Rarity)
-		task.wait(2.4)
-		spinLabel.Text = ""
-	end)
+	local color = rarityColor(prize.Rarity)
+	if kind == "part" then
+		-- a roda gira e para no segmento da raridade ganha
+		if not forgePanel.Visible then forgePanel.Visible = true end
+		spinWheelToTier(prize.Tier or 1, prize)
+	elseif kind == "pet" then
+		task.spawn(function()
+			for i = 1, 10 do
+				local fake = Data.Rarities[math.random(1, #Data.Rarities)]
+				spinLabel.Text = "Chocando o ovo... " .. fake.Name
+				spinLabel.TextColor3 = rarityColor(fake.Name)
+				task.wait(0.07 + i * 0.012)
+			end
+			spinLabel.Text = ""
+			revealStripe.BackgroundColor3 = color
+			revealCrate.Text = "O ovo chocou!"
+			revealRarity.Text = string.upper(prize.Rarity) .. "!"
+			revealRarity.TextColor3 = color
+			revealName.Text = prize.Name
+			for _, child in ipairs(revealIcon:GetChildren()) do
+				if not child:IsA("UICorner") then child:Destroy() end
+			end
+			strokeOf(revealIcon, color, 4)
+			local petColor = prize.Color
+				and Color3.fromRGB(prize.Color[1], prize.Color[2], prize.Color[3])
+				or color
+			drawIcon(revealIcon, "pet", 80, 80, 148, petColor)
+			revealStats.Text = "Pet novo! Bonus: +" .. (prize.Bonus or 0) .. " "
+				.. (BONUS_PT[prize.BonusKind] or prize.BonusKind or "")
+				.. "\nEquipe no painel Pets (tecla P)"
+			revealPanel.Visible = true
+			uiBurst(color, 26)
+			checkPanel(revealPanel, "RevelacaoPet")
+		end)
+	end
 end)
 
 local function v6Button(text, x, panel)
@@ -757,6 +1342,7 @@ local function v6Button(text, x, panel)
 	btn.MouseButton1Click:Connect(function()
 		panel.Visible = not panel.Visible
 		if panel.Visible then renderV6() end
+		checkPanel(panel, text)
 	end)
 end
 v6Button("Arvore (T)", -126, treePanel)
@@ -765,16 +1351,95 @@ v6Button("Forja (K)", -366, forgePanel)
 
 UserInputService.InputBegan:Connect(function(input, processed)
 	if UserInputService:GetFocusedTextBox() then return end
+	local panel, panelName
 	if input.KeyCode == Enum.KeyCode.T then
-		treePanel.Visible = not treePanel.Visible
+		panel, panelName = treePanel, "Arvore"
 	elseif input.KeyCode == Enum.KeyCode.P then
-		petsPanel.Visible = not petsPanel.Visible
+		panel, panelName = petsPanel, "Pets"
 	elseif input.KeyCode == Enum.KeyCode.K then
-		forgePanel.Visible = not forgePanel.Visible
+		panel, panelName = forgePanel, "Forja"
 	else
 		return
 	end
+	panel.Visible = not panel.Visible
 	renderV6()
+	checkPanel(panel, panelName)
 end)
 
 renderV6()
+
+
+----------------------------------------------------------------------
+-- ADM (tecla F8; F9 e o console do Roblox): painel so aparece pro
+-- dono do jogo ou no Studio. Servidor confere de novo em cada acao.
+----------------------------------------------------------------------
+local isAdminClient = player.UserId == game.CreatorId
+	or RunService:IsStudio()
+if isAdminClient then
+	local adminPanel, adminScroll = v6Panel("ADM",
+		"ADM do dono (F8 fecha) - F9 e o console do Roblox")
+	local function adminRow(icon, color, title, subtitle, action, arg)
+		rowButton(adminScroll, icon, color, title, subtitle, nil, function()
+			AdminRemote:FireServer(action, arg)
+		end)
+	end
+	local function renderAdmin()
+		clearRows(adminScroll)
+		sectionLabel(adminScroll, "Progresso:")
+		adminRow("crown", GOLD, "Liberar TUDO",
+			"Todos os herois + todos os mundos", "unlockAll")
+		adminRow("gem", Color3.fromRGB(170, 110, 255), "+10 niveis",
+			"Sobe 10 niveis de uma vez", "level10")
+		adminRow("crate", Color3.fromRGB(255, 215, 110), "+100.000 ouro",
+			"Pra testar loja, ovos e arvore", "gold")
+		adminRow("gem", Color3.fromRGB(205, 170, 255), "XP cheio",
+			"Enche a barra e sobe 1 nivel", "xpfull")
+		adminRow("egg", Color3.fromRGB(255, 200, 90), "Dar ovo + pet",
+			"+1 Ovo Ancestral e 1 pet aleatorio", "eggpet")
+		adminRow("shield", Color3.fromRGB(120, 255, 150),
+			"Invencivel liga/desliga",
+			"Monstros nao te dao dano", "god")
+		adminRow("sword", Color3.fromRGB(255, 110, 110),
+			"Matar monstros proximos",
+			"Derrota todos num raio de 70 studs", "killNear")
+		adminRow("gem", Color3.fromRGB(255, 220, 130), "Girar roleta gratis",
+			"Ganha uma peca sem custo (abre a Forja)", "spin")
+		sectionLabel(adminScroll, "Teleportar:")
+		adminRow("cape", Color3.fromRGB(200, 205, 225), "Vila do Paulo",
+			"Volta pra praca da fonte", "teleport", 0)
+		for i, island in ipairs(Data.Islands) do
+			local mc = island.MonsterColor
+			adminRow("gem", Color3.fromRGB(mc[1], mc[2], mc[3]),
+				"Mundo " .. i .. ": " .. island.Name,
+				"Teleporta pro inicio do caminho", "teleport", i)
+		end
+	end
+	renderAdmin()
+	local admButton = Instance.new("TextButton")
+	admButton.Position = UDim2.new(1, -126, 0, 120)
+	admButton.Size = UDim2.new(0, 110, 0, 44)
+	admButton.BackgroundColor3 = Color3.fromRGB(120, 40, 50)
+	admButton.BorderSizePixel = 0
+	admButton.Text = "ADM (F8)"
+	admButton.TextColor3 = WHITE
+	admButton.Font = Enum.Font.GothamBold
+	admButton.TextSize = 16
+	admButton.Parent = gui
+	local admCorner = Instance.new("UICorner")
+	admCorner.CornerRadius = UDim.new(0, 8)
+	admCorner.Parent = admButton
+	strokeOf(admButton, GOLD, 2)
+	admButton.MouseButton1Click:Connect(function()
+		adminPanel.Visible = not adminPanel.Visible
+		if adminPanel.Visible then renderAdmin() end
+		checkPanel(adminPanel, "ADM")
+	end)
+	UserInputService.InputBegan:Connect(function(input)
+		if UserInputService:GetFocusedTextBox() then return end
+		if input.KeyCode == Enum.KeyCode.F8 then
+			adminPanel.Visible = not adminPanel.Visible
+			if adminPanel.Visible then renderAdmin() end
+			checkPanel(adminPanel, "ADM")
+		end
+	end)
+end

@@ -22,6 +22,7 @@ local CrateResultRemote = Remotes:WaitForChild("CrateResult")
 local V6ActionRemote = Remotes:WaitForChild("V6Action")
 local V6UpdateRemote = Remotes:WaitForChild("V6Update")
 local V6ResultRemote = Remotes:WaitForChild("V6Result")
+local AdminRemote = Remotes:WaitForChild("AdminAction")
 
 -- Hooks da v6 (definidos no bloco v6 no fim do arquivo): multiplicadores
 -- de pets/arvore/treino/renascer, bonus de atributos e desbloqueio.
@@ -130,7 +131,7 @@ local function damageNumber(position, amount, color, big)
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.new(1, 0, 1, 0)
 	label.BackgroundTransparency = 1
-	label.Text = tostring(math.floor(amount + 0.5))
+	label.Text = type(amount) == "string" and amount or tostring(math.floor(amount + 0.5))
 	label.TextColor3 = color
 	label.TextStrokeTransparency = 0.15
 	label.Font = Enum.Font.GothamBlack
@@ -554,8 +555,11 @@ ChooseHeroRemote.OnServerEvent:Connect(function(player, heroId)
 	if not hero then
 		return
 	end
-	if player:GetAttribute("Level") < hero.UnlockLevel then
-		toast(player, hero.Name .. " desbloqueia no nivel " .. hero.UnlockLevel)
+	local state = playerState[player]
+	if player:GetAttribute("Level") < hero.UnlockLevel
+		and not (state and state.TestHeroes) then
+		toast(player, hero.Name .. " desbloqueia no nivel " .. hero.UnlockLevel
+			.. " (junte XP no Cantinho de XP, a leste da vila)")
 		return
 	end
 	playerState[player].HeroId = heroId
@@ -1171,7 +1175,8 @@ task.spawn(function()
 					if dist < 6 and os.clock() >= info.AttackCooldown then
 						info.AttackCooldown = os.clock() + 1.1
 						local hum = player.Character:FindFirstChildOfClass("Humanoid")
-						if hum then
+						local pstate = playerState[player]
+						if hum and not (pstate and pstate.God) then
 							local defense = player:GetAttribute("BonusDefense") or 0
 							local reduced = math.max(1, info.Damage - defense * 0.55)
 							hum:TakeDamage(reduced)
@@ -1266,12 +1271,12 @@ end
 
 -- monstros iniciais: campo da vila + cada ilha
 local function spawnVillageMonster()
-	local offset = Vector3.new(math.random(-45, 45), 4, math.random(-25, 25))
+	local offset = Vector3.new(math.random(-34, 34), 4, math.random(-20, 20))
 	makeMonster("Goblin da Vila", VILLAGE_FIELD + offset, Color3.fromRGB(95, 160, 80),
 		55, 6, 26, 16, 1, nil, "monster")
 end
 
-for _ = 1, 6 do
+for _ = 1, 8 do
 	spawnVillageMonster()
 end
 for _, island in ipairs(Data.Islands) do
@@ -1282,15 +1287,16 @@ end
 -- reposicao no campo da vila
 task.spawn(function()
 	while true do
-		task.wait(12)
+		task.wait(5)
 		local count = 0
 		for _, info in pairs(monsters) do
 			if not info.IslandId then
 				count = count + 1
 			end
 		end
-		if count < 6 then
+		while count < 8 do
 			spawnVillageMonster()
+			count = count + 1
 		end
 	end
 end)
@@ -1310,6 +1316,136 @@ local PORTALS = {
 }
 
 local function hookPortals()
+
+-- v6.1: entrada por PROXIMIDADE (nao depende so do Touched na lamina
+-- fina do portal): chegou perto do portal, entra. Mundo 1 (Gelo) e
+-- aberto desde o comeco; trancado avisa qual chefao desbloqueia.
+local PORTAL_POS = {
+	PortalGelo = Vector3.new(-34, 4, 88), PortalVulcao = Vector3.new(0, 4, 96),
+	PortalSombria = Vector3.new(34, 4, 88), PortalFloresta = Vector3.new(-68, 4, 88),
+	PortalDeserto = Vector3.new(68, 4, 88), PortalCristal = Vector3.new(-17, 4, 112),
+	PortalCemiterio = Vector3.new(17, 4, 112),
+}
+for i, island in ipairs(Data.Islands) do
+	PORTAL_POS["Voltar" .. i] = Vector3.new(island.Center[1], 4, 56)
+end
+task.spawn(function()
+	while true do
+		task.wait(0.25)
+		for _, player in ipairs(Players:GetPlayers()) do
+			local state = playerState[player]
+			local root = player.Character
+				and player.Character:FindFirstChild("HumanoidRootPart")
+			if state and root and os.clock() >= (state.PortalDebounce or 0) then
+				for name, pos in pairs(PORTAL_POS) do
+					local flat = Vector3.new(root.Position.X - pos.X, 0,
+						root.Position.Z - pos.Z)
+					if flat.Magnitude <= 9.5 then
+						local info = PORTALS[name]
+							or { Dest = FOUNTAIN, Label = "Vila do Paulo" }
+						if info.World and (state.WorldUnlocked or 1) < info.World then
+							state.PortalDebounce = os.clock() + 4
+							local prev = Data.Islands[info.World - 1]
+							toast(player, "Mundo " .. info.World .. " trancado! Derrote "
+								.. (prev and prev.BossName or "o chefao anterior")
+								.. " no fim do caminho de "
+								.. (prev and prev.Name or "mundo anterior")
+								.. " pra desbloquear este portal.")
+						else
+							state.PortalDebounce = os.clock() + 3
+							root.CFrame = CFrame.new(info.Dest)
+							particleBurst(info.Dest + Vector3.new(0, 2, 0),
+								Color3.fromRGB(170, 220, 255), 36, 13, 0.6, 0.9, 2)
+							toast(player, info.Label)
+						end
+						break
+					end
+				end
+			end
+		end
+	end
+end)
+
+----------------------------------------------------------------------
+-- Cantinho de XP (leste da vila): orbes infinitas pra grind tranquilo
+-- e pra testar os herois (Thiago 5, Paulo 10, Francisca 15,
+-- Timoteo 20). Respawn continuo, no maximo 12 vivas.
+----------------------------------------------------------------------
+local XP_CORNER = Vector3.new(85, 3, -35)
+local xpOrbs = {}
+local function spawnXPOrb()
+	local angle = math.random() * math.pi * 2
+	local dist = math.random(2, 13)
+	local pos = XP_CORNER + Vector3.new(math.cos(angle) * dist, 1.6,
+		math.sin(angle) * dist)
+	local orb = Instance.new("Part")
+	orb.Name = "OrbeXP"
+	orb.Shape = Enum.PartType.Ball
+	orb.Size = Vector3.new(1.7, 1.7, 1.7)
+	orb.Position = pos
+	orb.Color = Color3.fromRGB(170, 110, 255)
+	orb.Material = Enum.Material.Neon
+	orb.Anchored = true
+	orb.CanCollide = false
+	orb.CanQuery = false
+	orb.Parent = Workspace
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(180, 130, 255)
+	light.Brightness = 1.4
+	light.Range = 12
+	light.Parent = orb
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.new(2.6, 0, 0.9, 0)
+	gui.AlwaysOnTop = true
+	gui.MaxDistance = 70
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(1, 0, 1, 0)
+	label.BackgroundTransparency = 1
+	label.Text = "XP"
+	label.TextColor3 = Color3.fromRGB(225, 200, 255)
+	label.TextStrokeTransparency = 0.2
+	label.Font = Enum.Font.GothamBlack
+	label.TextScaled = true
+	label.Parent = gui
+	gui.Parent = orb
+	xpOrbs[orb] = pos
+	local bob = TweenService:Create(orb,
+		TweenInfo.new(1.1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+		{ Position = pos + Vector3.new(0, 0.9, 0) })
+	bob:Play()
+	local collected = false
+	orb.Touched:Connect(function(other)
+		if collected then return end
+		local player = Players:GetPlayerFromCharacter(
+			other:FindFirstAncestorOfClass("Model"))
+		if not player then return end
+		collected = true
+		xpOrbs[orb] = nil
+		local level = player:GetAttribute("Level") or 1
+		local state = playerState[player]
+		local amount = math.floor((30 + level * 4)
+			* (1 + 0.25 * ((state and state.Rebirths) or 0)) + 0.5)
+		gainXP(player, amount)
+		damageNumber(orb.Position, "+" .. amount .. " XP",
+			Color3.fromRGB(205, 170, 255), false)
+		particleBurst(orb.Position, Color3.fromRGB(180, 130, 255),
+			22, 11, 0.5, 0.7, 3)
+		orb:Destroy()
+	end)
+end
+for _ = 1, 12 do
+	spawnXPOrb()
+end
+task.spawn(function()
+	while true do
+		task.wait(1.2)
+		local alive = 0
+		for _ in pairs(xpOrbs) do alive = alive + 1 end
+		if alive < 12 then
+			spawnXPOrb()
+		end
+	end
+end)
 	for _, obj in ipairs(Workspace:GetDescendants()) do
 		if obj:IsA("BasePart") and PORTALS[obj.Name] then
 			local info = PORTALS[obj.Name]
@@ -1630,6 +1766,23 @@ end)
 ----------------------------------------------------------------------
 Players.PlayerAdded:Connect(function(player)
 	setupPlayer(player)
+	-- Comando de teste do DONO (ou no Studio): /testarherois libera
+	-- todos os herois so nesta sessao, pra testar cada personagem.
+	player.Chatted:Connect(function(message)
+		if string.lower(message) ~= "/testarherois" then return end
+		local isOwner = player.UserId == game.CreatorId
+			or game:GetService("RunService"):IsStudio()
+		if not isOwner then
+			toast(player, "Comando so do dono do jogo.")
+			return
+		end
+		local state = playerState[player]
+		if state then
+			state.TestHeroes = true
+			player:SetAttribute("TestHeroes", true)
+			toast(player, "Modo teste: TODOS os herois liberados nesta sessao (tecla C)!")
+		end
+	end)
 	player.CharacterAdded:Connect(function(character)
 		local root = character:WaitForChild("HumanoidRootPart", 5)
 		if root then
@@ -1639,7 +1792,7 @@ Players.PlayerAdded:Connect(function(player)
 		applyHero(player)
 		InventoryRemote:FireClient(player, playerState[player].Items)
 		task.delay(1, function()
-			toast(player, "Missao: derrote os goblins no campo ao norte da praca!")
+			toast(player, "Objetivo no topo da tela com seta! Comece pelos goblins ao NORTE. Portais dos mundos ficam ao SUL.")
 		end)
 	end)
 end)
@@ -2400,5 +2553,102 @@ end)
 game:BindToClose(function()
 	for _, player in ipairs(Players:GetPlayers()) do
 		savePlayer(player, "fechamento")
+	end
+end)
+
+
+----------------------------------------------------------------------
+-- ADM (tecla F8 no cliente; F9 e o console do Roblox): SO o dono do
+-- jogo (UserId == CreatorId) ou teste no Studio. O servidor confere
+-- em TODA acao; jogador normal nao consegue usar.
+----------------------------------------------------------------------
+local function isAdmin(player)
+	return player.UserId == game.CreatorId
+		or game:GetService("RunService"):IsStudio()
+end
+
+AdminRemote.OnServerEvent:Connect(function(player, action, arg)
+	if not isAdmin(player) then
+		toast(player, "ADM: so o dono do jogo pode usar.")
+		return
+	end
+	local state = playerState[player]
+	if not state or type(action) ~= "string" then return end
+	local root = player.Character
+		and player.Character:FindFirstChild("HumanoidRootPart")
+
+	if action == "unlockAll" then
+		state.TestHeroes = true
+		player:SetAttribute("TestHeroes", true)
+		state.WorldUnlocked = #Data.Islands
+		player:SetAttribute("Mundo", state.WorldUnlocked)
+		v6Sync(player)
+		toast(player, "ADM: todos os herois e mundos liberados!")
+	elseif action == "level10" then
+		for _ = 1, 10 do
+			gainXP(player, Data.XPForLevel(player:GetAttribute("Level") or 1))
+		end
+		toast(player, "ADM: +10 niveis (agora nivel "
+			.. (player:GetAttribute("Level") or 1) .. ")")
+	elseif action == "gold" then
+		gainGold(player, 100000)
+		toast(player, "ADM: +100.000 de ouro!")
+	elseif action == "xpfull" then
+		gainXP(player, Data.XPForLevel(player:GetAttribute("Level") or 1))
+		toast(player, "ADM: XP cheio, subiu de nivel!")
+	elseif action == "eggpet" then
+		state.Eggs[3] = (state.Eggs[3] or 0) + 1
+		local rarity = rollFromWeights(Data.Eggs[3].Weights)
+		local petType = Data.PetTypes[math.random(1, #Data.PetTypes)]
+		local pet = {
+			Name = petType.Name, Rarity = rarity.Name, Tier = rarity.Tier,
+			Color = petType.Color, BonusKind = petType.BonusKind,
+			Bonus = math.floor(petType.BonusPerTier * rarity.Tier * 10 + 0.5) / 10,
+			Equipped = false,
+		}
+		local equippedCount = 0
+		for _, pp in ipairs(state.Pets) do
+			if pp.Equipped then equippedCount = equippedCount + 1 end
+		end
+		pet.Equipped = equippedCount < 3
+		table.insert(state.Pets, pet)
+		rebuildPets(player)
+		recalcStats(player)
+		v6Sync(player)
+		toast(player, "ADM: +1 Ovo Ancestral e pet " .. pet.Name
+			.. " " .. pet.Rarity .. "!")
+	elseif action == "god" then
+		state.God = not state.God
+		player:SetAttribute("God", state.God)
+		toast(player, state.God and "ADM: INVENCIVEL ligado!"
+			or "ADM: invencivel desligado.")
+	elseif action == "teleport" and type(arg) == "number" and root then
+		state.PortalDebounce = os.clock() + 3
+		if arg == 0 then
+			root.CFrame = CFrame.new(FOUNTAIN)
+			toast(player, "ADM: Vila do Paulo")
+		elseif Data.Islands[arg] then
+			local island = Data.Islands[arg]
+			root.CFrame = CFrame.new(island.Center[1], 8, 46)
+			toast(player, "ADM: Mundo " .. arg .. " " .. island.Name)
+		end
+	elseif action == "killNear" and root then
+		local killed = 0
+		for model, info in pairs(monsters) do
+			if info.Root and info.Root.Parent
+				and (info.Root.Position - root.Position).Magnitude <= 70
+				and info.Humanoid.Health > 0 then
+				damageMonster(model, info.Humanoid.MaxHealth * 10, player)
+				killed = killed + 1
+			end
+		end
+		toast(player, "ADM: " .. killed .. " monstros proximos derrotados!")
+	elseif action == "spin" then
+		local part = rollPart()
+		table.insert(state.Parts, part)
+		V6ResultRemote:FireClient(player, "part", part)
+		v6Sync(player)
+		toast(player, "ADM: giro gratis: " .. part.Name .. " "
+			.. part.Rarity .. " (+" .. part.Power .. " dano)")
 	end
 end)

@@ -321,7 +321,7 @@ def portal(name, x, z, color, text, ry=0):
                   ry=ry, collide=False, transparency=0.45))
     children = [sign(text, color, (10, 2.4), (0, 6.4, 0)),
                 luz(color, 1.5, 30), particulas(18)]
-    g.append(part(name, (8.6, 14.5, 0.7), (x, 9.2, z), color, "neon", ry=ry,
+    g.append(part(name, (10.5, 17, 3.2), (x, 8.5, z), color, "neon", ry=ry,
                   collide=False, transparency=0.32, children=children))
     return Item("Model", "Portal_" + name, [], g)
 
@@ -702,13 +702,13 @@ def build_workspace():
              children=[sign("Bau de recompensa", (255, 220, 130), (8, 1.9), (0, 2.6, 0))]),
     ]))
     # portais das ilhas (sul da praca)
-    items.append(portal("PortalGelo", -34, 88, (120, 210, 255), "Ilha do Gelo"))
-    items.append(portal("PortalVulcao", 0, 96, (255, 120, 50), "Ilha do Vulcao"))
-    items.append(portal("PortalSombria", 34, 88, (160, 100, 255), "Ilha Sombria"))
-    items.append(portal("PortalFloresta", -68, 88, (80, 220, 130), "Floresta Encantada"))
-    items.append(portal("PortalDeserto", 68, 88, (245, 205, 110), "Deserto das Ruinas"))
-    items.append(portal("PortalCristal", -17, 112, (110, 235, 255), "Caverna de Cristal"))
-    items.append(portal("PortalCemiterio", 17, 112, (200, 205, 225), "Cemiterio Antigo"))
+    items.append(portal("PortalGelo", -34, 88, (120, 210, 255), "Mundo 1: Ilha do Gelo - ENTRE AQUI"))
+    items.append(portal("PortalVulcao", 0, 96, (255, 120, 50), "Mundo 2: Ilha do Vulcao"))
+    items.append(portal("PortalSombria", 34, 88, (160, 100, 255), "Mundo 3: Ilha Sombria"))
+    items.append(portal("PortalFloresta", -68, 88, (80, 220, 130), "Mundo 4: Floresta Encantada"))
+    items.append(portal("PortalDeserto", 68, 88, (245, 205, 110), "Mundo 5: Deserto das Ruinas"))
+    items.append(portal("PortalCristal", -17, 112, (110, 235, 255), "Mundo 6: Caverna de Cristal"))
+    items.append(portal("PortalCemiterio", 17, 112, (200, 205, 225), "Mundo 7: Cemiterio Antigo"))
     # v6: area de treino (oeste da vila) - ficar nela ganha Forca
     items.append(disc("ChaoTreino", 34, 0.7, (-85, 0.35, -35), (205, 175, 130), "sand"))
     items.append(part("PlacaTreino", (2, 10, 2), (-85, 5, -16), (110, 78, 48), "wood",
@@ -723,6 +723,18 @@ def build_workspace():
                           (220, 185, 130), "smooth", shape="ball"))
     for dx, dz in [(-14, 0), (14, 0), (0, -14), (0, 14)]:
         items.append(barril(-85 + dx, -35 + dz))
+    # v6.1: Cantinho de XP (leste da vila) - orbes infinitas do servidor
+    items.append(disc("ChaoXP", 36, 0.7, (85, 0.35, -35), (88, 62, 140), "smooth"))
+    items.append(disc("ChaoXP2", 26, 0.8, (85, 0.4, -35), (120, 85, 185), "smooth"))
+    items.append(part("PlacaXP", (2, 10, 2), (85, 5, -16), (90, 60, 130), "wood",
+                      children=[sign("Cantinho de XP: pegue as orbes roxas!",
+                                     (230, 205, 255), (14, 2.8), (0, 2.6, 0))]))
+    for dx, dz in [(-13, -13), (13, -13), (-13, 13), (13, 13), (0, 0)]:
+        items.append(part("CristalXP", (2.4, 5.5, 2.4), (85 + dx, 3.2, -35 + dz),
+                          (170, 110, 255), "neon", shape="ball", collide=False,
+                          children=[luz((180, 130, 255), 1.5, 26), particulas(12)]))
+    for dx, dz in [(-16, 0), (16, 0), (0, 16)]:
+        items.append(lampiao(85 + dx, -35 + dz))
     items.append(part("PlacaPortais", (2, 9, 2), (0, 4.5, 74), (110, 78, 48), "wood",
                       children=[sign("Portais das Ilhas", (255, 240, 190), (10, 2.4), (0, 2.2, 0))]))
     build_vila_extra(items)
@@ -749,7 +761,7 @@ def build():
     remotes = Item("Folder", "Remotes", [], [
         Item("RemoteEvent", n) for n in
         ["ChooseHero", "Attack", "Power", "InventoryUpdate", "Toast", "UseItem", "BuyCrate", "CrateResult",
-         "V6Action", "V6Update", "V6Result"]])
+         "V6Action", "V6Update", "V6Result", "AdminAction"]])
     replicated = Item("ReplicatedStorage", "ReplicatedStorage", [], [data, remotes])
     server = Item("ServerScriptService", "ServerScriptService", [], [
         script_item("Script", "GameServer",

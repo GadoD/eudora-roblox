@@ -1,5 +1,50 @@
-EUDORA NO ROBLOX - v6 (mundos em caminho, treino, pets, roleta/craft, arvore, renascer, salvamento)
+EUDORA NO ROBLOX - v6.1 (correcao da interface + icones + roleta visivel + objetivo + Cantinho de XP)
 ==============================
+
+O QUE MUDOU NA V6.1 (correcao do teste da v6)
+---------------------------------------------
+- INTERFACE CONSERTADA: Forja (K), Pets (P) e Arvore (T) abriam so
+  com um quadrado preto. Causa: a area de rolagem dos paineis tinha
+  largura ZERO, entao todas as linhas colapsavam. Agora os paineis
+  abrem cheios: titulo, botao X, linhas com icone, nome e descricao.
+- ICONES DESENHADOS: espada, machado, cajado, violao, escudo,
+  armadura, anel, botas, pocoes, ovo, pet e caixa desenhados na
+  propria interface (sem imagem externa), na cor da raridade.
+  Aparecem no inventario (I), na loja (B), na abertura de caixa
+  (item grande no meio da tela), na Forja, nos Pets e na Arvore.
+- HEROIS (C): cada cartao mostra o PERSONAGEM desenhado (cabeca,
+  tronco nas cores dele, capa/cachecol/bandana/tiara e a arma),
+  alem de nome, classe, HP/mana/dano e nivel de desbloqueio.
+- ROLETA DE VERDADE NA FORJA (K): roda circular com 8 segmentos
+  nas cores das raridades (Comum ate Ancestral), ponteiro vermelho
+  no topo e botao GIRAR A ROLETA. A roda gira desacelerando e para
+  no segmento da raridade da peca ganha.
+- OBJETIVO SEMPRE NA TELA: painel no topo com o que fazer, onde, a
+  distancia em studs e uma SETA que aponta pro alvo (campo de
+  goblins ao norte, portal do seu mundo ao sul, chefao no fim do
+  caminho). Linha de dicas: norte goblins, sul portais, oeste
+  treino, leste Cantinho de XP.
+- ENTRAR NOS MUNDOS FICOU FACIL: e so CHEGAR PERTO do portal
+  brilhante ao sul da vila que entra (nao precisa acertar o meio).
+  Mundo 1 (Ilha do Gelo) e aberto desde o comeco. Mundo trancado
+  avisa qual chefao derrotar pra desbloquear. Placas dos portais
+  agora mostram o numero do mundo.
+- CANTINHO DE XP (leste da vila, placa roxa): orbes roxas de XP
+  INFINITAS - pegou, nasce outra (ate 12 vivas). Cada orbe da XP
+  que cresce com seu nivel: da pra subir e desbloquear Thiago (5),
+  Paulo (10), Francisca (15) e Timoteo (20) testando ali.
+- COMANDO DO DONO: digite /testarherois no chat (so o dono do jogo
+  ou no Studio) pra liberar TODOS os herois naquela sessao e testar
+  cada personagem. Jogador normal nao e afetado.
+- ADM DO DONO (tecla F8 ou botao vermelho "ADM (F8)"; F9 e o
+  console do proprio Roblox): so aparece pro dono do jogo ou no
+  Studio, e o servidor confere em cada clique. Botoes: liberar
+  tudo (herois+mundos), +10 niveis, +100.000 ouro, XP cheio, dar
+  ovo+pet, invencivel liga/desliga, matar monstros proximos,
+  girar roleta gratis e teleportar pra vila ou pra qualquer mundo.
+
+- Goblins do campo ao norte: agora sao 8, mais juntinhos e repoem
+  rapido, pra sempre ter monstro pra bater.
 
 O QUE MUDOU NA V6
 -----------------
