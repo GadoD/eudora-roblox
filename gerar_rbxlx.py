@@ -325,6 +325,79 @@ def portal(name, x, z, color, text, ry=0):
                   collide=False, transparency=0.32, children=children))
     return Item("Model", "Portal_" + name, [], g)
 
+# v6.5: paredes altas tematicas fechando o caminho de cada mundo
+# (pedido do Jealiton: nao cair pra fora do mapa). Caminho: x cx+-9.5
+# livre, z de -72.5 (atras do portao do chefao) ate 64.5 (atras do
+# portal de voltar). Altura 14 a partir do chao da ilha (y=2): nao
+# da pra pular por cima. Segmentos longos = poucas parts.
+TEMAS_PAREDE = {
+    # tema: (cor parede, material, cor topo, cor pilar, cor detalhe, tipo detalhe)
+    "gelo":      ((196, 232, 248), "ice",    (240, 250, 255), (150, 205, 238), (140, 225, 255), "cristal"),
+    "vulcao":    ((52, 46, 50),    "slate",  (78, 66, 64),    (40, 36, 40),    (255, 110, 40),  "chama"),
+    "sombria":   ((66, 54, 96),    "slate",  (92, 74, 130),   (52, 42, 78),    (185, 130, 255), "cristal"),
+    "floresta":  ((74, 128, 70),    "grass",  (56, 105, 54),   (105, 74, 46),   (110, 200, 95),  "folha"),
+    "deserto":   ((222, 190, 138), "sand",   (198, 164, 108), (205, 172, 118), (255, 176, 92),  "chama"),
+    "cristal":   ((120, 200, 230), "ice",    (170, 235, 252), (90, 160, 205),  (140, 240, 255), "cristal"),
+    "cemiterio": ((104, 106, 118), "granite",(70, 72, 84),    (88, 90, 102),   (200, 205, 225), "tumulo"),
+}
+
+def paredes_mundo(cx, tema):
+    cor, mat, topo, pilar_cor, detalhe, tipo = TEMAS_PAREDE[tema]
+    g = []
+    z0, z1 = -74, 66            # pontas (centro das paredes de fundo)
+    comp = z1 - z0              # 140
+    zm = (z0 + z1) / 2
+    alt, ybase = 14, 2          # chao da ilha em y=2, topo em y=16
+    for sgn in (-1, 1):         # paredes laterais
+        x = cx + 11 * sgn
+        if tema == "cemiterio":
+            # muro de pedra embaixo + grade de ferro em cima
+            g.append(caixa("ParedeMundo", (3, 7, comp), (x, ybase + 3.5, zm), cor, mat))
+            g.append(caixa("GradeFerro", (0.7, 7, comp), (x, ybase + 10.5, zm),
+                           (42, 44, 54), "granite", transparency=0.3))
+            g.append(caixa("CorrimaoGrade", (1.1, 0.7, comp), (x, ybase + 14.2, zm),
+                           (42, 44, 54), "granite"))
+        else:
+            g.append(caixa("ParedeMundo", (3, alt, comp), (x, ybase + alt / 2, zm), cor, mat,
+                           transparency=0.18 if tema == "cristal" else 0))
+            g.append(caixa("TopoParede", (4.2, 1.6, comp), (x, ybase + alt + 0.8, zm), topo, mat))
+            # faixa do tema correndo a parede (lava/roxa/cristal brilha)
+            g.append(caixa("FaixaParede", (3.3, 0.8, comp), (x, ybase + 11, zm), detalhe,
+                           "neon" if tipo in ("chama", "cristal") else mat, collide=False))
+        g.append(caixa("BaseParede", (4.2, 2, comp), (x, ybase + 1, zm), pilar_cor, mat))
+    for z in (z0, z1):          # fundo (atras do chefao) e inicio (atras do portal)
+        if tema == "cemiterio":
+            g.append(caixa("ParedeMundoFundo", (25, 7, 3), (cx, ybase + 3.5, z), cor, mat))
+            g.append(caixa("GradeFerroFundo", (25, 7, 0.7), (cx, ybase + 10.5, z),
+                           (42, 44, 54), "granite", transparency=0.3))
+            g.append(caixa("CorrimaoGradeFundo", (25, 0.7, 1.1), (cx, ybase + 14.2, z),
+                           (42, 44, 54), "granite"))
+        else:
+            g.append(caixa("ParedeMundoFundo", (25, alt, 3), (cx, ybase + alt / 2, z), cor, mat,
+                           transparency=0.18 if tema == "cristal" else 0))
+            g.append(caixa("TopoParedeFundo", (25, 1.6, 4.2), (cx, ybase + alt + 0.8, z), topo, mat))
+            g.append(caixa("FaixaParedeFundo", (25, 0.8, 3.3), (cx, ybase + 11, z), detalhe,
+                           "neon" if tipo in ("chama", "cristal") else mat, collide=False))
+        g.append(caixa("BaseParedeFundo", (25, 2, 4.2), (cx, ybase + 1, z), pilar_cor, mat))
+    # pilares com detalhe do tema ao longo das laterais + cantos
+    posicoes = [(cx + 11 * sgn, z) for sgn in (-1, 1)
+                for z in (-74, -51, -28, -5, 18, 41, 66)]
+    for i, (x, z) in enumerate(posicoes):
+        g.append(caixa("PilarParede", (4.6, 17, 4.6), (x, ybase + 8.5, z), pilar_cor, mat))
+        g.append(caixa("CapitelParede", (5.4, 1.3, 5.4), (x, ybase + 17.6, z), topo, mat))
+        canto = z in (-74, 66)
+        if tipo == "tumulo":
+            g.append(caixa("TumuloPilar", (2.8, 4.2, 0.9), (x, ybase + 20.3, z),
+                           (168, 166, 180), "granite"))
+        elif tipo == "folha":
+            g.append(part("CopaPilar", (5.6, 5.6, 5.6), (x, ybase + 20.6, z), detalhe,
+                          "grass", shape="ball"))
+        else:
+            filhos = [luz(detalhe, 1.2, 26)] if canto else []
+            g.append(part("DetalhePilar", (2.6, 2.6, 2.6), (x, ybase + 19.6, z), detalhe,
+                          "neon", shape="ball", collide=False, children=filhos))
+    return Item("Model", "ParedesMundo", [], g)
+
 def island(cx, ground, accent, name, portal_color, deco, tema="gelo"):
     items = [
         part("Plataforma", (150, 4, 150), (cx, 0, 0), ground, "smooth"),
@@ -333,26 +406,26 @@ def island(cx, ground, accent, name, portal_color, deco, tema="gelo"):
         caixa("EstradaIlha", (14, 0.5, 122), (cx, 2.25, -4), accent, "cobble"),
         portal("PortalVoltar", cx, 56, portal_color, "Voltar para a Vila"),
     ]
-    # v6: caminho reto cercado + portao do chefao no fim (z=-64)
+    # v6.5: paredes altas tematicas fechando o caminho (sem cair do mapa)
+    items.append(paredes_mundo(cx, tema))
+    # portao do chefao no fim (z=-64), dentro das paredes
     for sgn in (-1, 1):
-        items.append(caixa("CercaCaminho", (1.2, 3.2, 118), (cx + 8.2 * sgn, 3.6, -4),
-                           accent, "slate"))
         items.append(caixa("PilarPortao", (3.4, 15, 3.4), (cx + 8.2 * sgn, 9.5, -64),
                            (92, 86, 112), "slate"))
         items.append(part("CristalPortao", (2.2, 2.2, 2.2), (cx + 8.2 * sgn, 18.2, -64),
                           portal_color, "neon", shape="ball", collide=False,
                           children=[luz(portal_color, 1.3, 28)]))
     items.append(caixa("ArcoPortao", (20, 2.6, 3.6), (cx, 17.6, -64), (92, 86, 112), "slate"))
-    items.append(part("PlacaPortao", (2, 9, 2), (cx + 12, 6.5, -58), (110, 78, 48), "wood",
+    items.append(part("PlacaPortao", (2, 9, 2), (cx + 7.6, 6.5, -58), (110, 78, 48), "wood",
                       children=[sign("Chefao no fim do caminho!", (255, 220, 150),
                                      (11, 2.6), (0, 2.4, 0))]))
-    items.append(part("PlacaInicio", (2, 9, 2), (cx - 12, 6.5, 44), (110, 78, 48), "wood",
+    items.append(part("PlacaInicio", (2, 9, 2), (cx - 7.6, 6.5, 44), (110, 78, 48), "wood",
                       children=[sign(name + " - siga o caminho reto", (255, 255, 255),
                                      (12, 2.6), (0, 2.4, 0))]))
-    items.append(part("Totem", (2, 10, 2), (cx - 13, 7, 42), accent, "slate",
+    items.append(part("Totem", (2, 10, 2), (cx + 7.6, 7, 42), accent, "slate",
                       children=[sign(name, (255, 255, 255), (11, 2.6), (0, 2.4, 0))]))
-    # lampioes/tochas ao longo da estrada da ilha
-    for dx, dz in [(-9, 20), (9, 20), (-9, -12), (9, -12), (-9, -44), (9, -44)]:
+    # lampioes/tochas ao longo da estrada da ilha (dentro das paredes)
+    for dx, dz in [(-8.6, 20), (8.6, 20), (-8.6, -12), (8.6, -12), (-8.6, -44), (8.6, -44)]:
         items.append(lampiao(cx + dx, dz))
     spots = [(-52, -48), (52, -52), (-58, 12), (58, 6), (-30, -62), (30, -62), (-58, -28), (58, -34)]
     if tema == "gelo":

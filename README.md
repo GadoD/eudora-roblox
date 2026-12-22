@@ -1,5 +1,21 @@
-EUDORA NO ROBLOX - v6.4 (roleta da Forja corrigida)
+EUDORA NO ROBLOX - v6.5 (paredes nos mundos)
 ==============================
+
+O QUE MUDOU NA V6.5
+--------------------------------------------
+- PAREDES NOS 7 MUNDOS: cada caminho agora e fechado dos dois
+  lados, atras do portao do chefao e atras do portal de voltar,
+  com parede alta (nao da pra pular por cima) no tema de cada
+  mundo: Gelo = blocos de gelo com cristais; Vulcao = basalto
+  escuro com faixa de lava brilhante e chamas nos pilares;
+  Sombria = pedra escura com cristais roxos; Floresta = cerca
+  viva de folhas com troncos e copas; Deserto = blocos de
+  arenito das ruinas com tochas; Cristal = parede de cristal
+  azul translucida; Cemiterio = muro de pedra com grade de
+  ferro em cima e tumulos nos pilares. Ninguem cai mais pra
+  fora do mapa andando pelo caminho. A vila ja tinha muralha
+  em volta e protecao contra queda (volta pra fonte), entao
+  la nao mudou nada.
 
 O QUE MUDOU NA V6.4
 --------------------------------------------
