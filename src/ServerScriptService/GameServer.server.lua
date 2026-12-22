@@ -261,6 +261,19 @@ local function weldPart(character, basePart, name, size, offset, color, shape)
 	return part
 end
 
+-- Ombro direito: pose de prontidao (v4.1) + animacao de golpe (v4).
+local animToken = {} -- [character] = numero da animacao atual
+local shoulderBase = {} -- [Motor6D] = C0 da pose de prontidao (repouso)
+local shoulderOriginal = {} -- [Motor6D] = C0 original, sem a pose
+
+local function findShoulder(character)
+	local torso = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")
+	if not torso then
+		return nil
+	end
+	return torso:FindFirstChild("RightShoulder") or torso:FindFirstChild("Right Shoulder")
+end
+
 local function applyHero(player)
 	local state = playerState[player]
 	local hero = Data.HeroById[state.HeroId]
@@ -305,32 +318,62 @@ local function applyHero(player)
 		weldPart(character, head, "Gema", Vector3.new(0.35, 0.35, 0.35),
 			CFrame.new(0, 0.42, -0.62), colorOf(hero.Accent), Enum.PartType.Ball)
 	end
-	-- arma visual na mao direita (pecas soldadas, separadas do corpo)
+	-- Arma visual na mao direita (pecas soldadas, separadas do corpo).
+	-- v4.1: na v4 os deslocamentos eram em Y NEGATIVO, entao a arma
+	-- inteira se estendia PRA BAIXO da mao (espada apontada pro chao).
+	-- Agora a arma sobe a partir do punho (+Y), com inclinacao de
+	-- prontidao pra frente (-Z e a frente do personagem).
 	local hand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
 	if hand and hero.Weapon then
-		local grip = CFrame.new(0, -0.4, 0)
+		-- punho: no R15 a mao e a peca; no R6 o punho fica na ponta
+		-- inferior do braco (centro do braco deixava a arma "fixa")
+		local gripY = (hand.Name == "RightHand") and -0.15 or -0.85
+		local grip = CFrame.new(0, gripY, 0)
 		if hero.Weapon == "sword" or hero.Weapon == "axe" then
-			weldPart(character, hand, "ArmaCabo", Vector3.new(0.28, 1.3, 0.28),
-				grip, Color3.fromRGB(110, 72, 40))
+			local tilt = grip * CFrame.Angles(math.rad(-32), 0, math.rad(-6))
 			if hero.Weapon == "sword" then
-				weldPart(character, hand, "ArmaLamina", Vector3.new(0.16, 3.4, 0.55),
-					grip * CFrame.new(0, -2.3, 0), Color3.fromRGB(215, 220, 230))
+				weldPart(character, hand, "ArmaCabo", Vector3.new(0.28, 1.3, 0.28),
+					tilt * CFrame.new(0, 0.1, 0), Color3.fromRGB(110, 72, 40))
 				weldPart(character, hand, "ArmaGuarda", Vector3.new(0.9, 0.22, 0.7),
-					grip * CFrame.new(0, -0.65, 0), colorOf(hero.Accent))
+					tilt * CFrame.new(0, 0.8, 0), colorOf(hero.Accent))
+				weldPart(character, hand, "ArmaLamina", Vector3.new(0.16, 3.4, 0.55),
+					tilt * CFrame.new(0, 2.5, 0), Color3.fromRGB(215, 220, 230))
 			else
+				weldPart(character, hand, "ArmaCabo", Vector3.new(0.3, 2.4, 0.3),
+					tilt * CFrame.new(0, 0.6, 0), Color3.fromRGB(110, 72, 40))
 				weldPart(character, hand, "ArmaCabeca", Vector3.new(0.25, 1.5, 1.7),
-					grip * CFrame.new(0, -1.7, -0.55), Color3.fromRGB(90, 90, 100))
+					tilt * CFrame.new(0, 1.55, -0.55), Color3.fromRGB(90, 90, 100))
 			end
 		elseif hero.Weapon == "staff" then
-			weldPart(character, hand, "ArmaCajado", Vector3.new(0.26, 5.2, 0.26),
-				grip * CFrame.new(0, -1.2, 0), Color3.fromRGB(95, 65, 45))
+			-- cajado quase vertical, cristal no topo acima da cabeca
+			local tilt = grip * CFrame.Angles(math.rad(-10), 0, math.rad(-4))
+			weldPart(character, hand, "ArmaCajado", Vector3.new(0.26, 4.4, 0.26),
+				tilt * CFrame.new(0, 1.2, 0), Color3.fromRGB(95, 65, 45))
 			weldPart(character, hand, "ArmaCristal", Vector3.new(0.85, 0.85, 0.85),
-				grip * CFrame.new(0, -4.1, 0), colorOf(hero.Accent), Enum.PartType.Ball)
+				tilt * CFrame.new(0, 3.75, 0), colorOf(hero.Accent), Enum.PartType.Ball)
 		elseif hero.Weapon == "guitar" then
+			-- violao atravessado na frente do corpo, braco subindo
+			-- pra esquerda em direcao ao ombro
 			weldPart(character, hand, "ArmaViolaoCorpo", Vector3.new(1.7, 2.1, 0.45),
-				grip * CFrame.new(0, -1.6, 0) * CFrame.Angles(0, 0, math.rad(18)), Color3.fromRGB(165, 105, 55))
-			weldPart(character, hand, "ArmaViolaoBraco", Vector3.new(0.35, 2.2, 0.3),
-				grip * CFrame.new(0.75, -3.1, 0) * CFrame.Angles(0, 0, math.rad(18)), Color3.fromRGB(110, 72, 40))
+				grip * CFrame.new(-0.55, -0.35, -0.55) * CFrame.Angles(math.rad(-12), 0, math.rad(24)),
+				Color3.fromRGB(165, 105, 55))
+			weldPart(character, hand, "ArmaViolaoBraco", Vector3.new(0.35, 2.3, 0.3),
+				grip * CFrame.new(-1.45, 0.75, -0.55) * CFrame.Angles(math.rad(-12), 0, math.rad(42)),
+				Color3.fromRGB(110, 72, 40))
+		end
+		-- pose de prontidao: braco levemente pra frente e pra fora,
+		-- pra arma nao ficar colada/rigida ao lado do corpo. E so um
+		-- deslocamento no C0 do ombro: andar/pular continua normal e
+		-- o golpe (v4) volta pra esta pose no fim.
+		local shoulder = findShoulder(character)
+		if shoulder then
+			if not shoulderOriginal[shoulder] then
+				shoulderOriginal[shoulder] = shoulder.C0
+			end
+			local idle = shoulderOriginal[shoulder]
+				* CFrame.Angles(math.rad(20), 0, math.rad(8))
+			shoulderBase[shoulder] = idle
+			shoulder.C0 = idle
 		end
 	end
 	-- rastro (Trail) na ponta da arma: acende durante o golpe (v4)
@@ -396,17 +439,6 @@ end
 -- Cajado (Francisca/Timoteo): levanta o cajado pra CIMA e varre pro LADO.
 -- Violao (Paulo): dedilha rapido. Assinatura (G): giro completo.
 ----------------------------------------------------------------------
-local animToken = {} -- [character] = numero da animacao atual
-local shoulderBase = {} -- [Motor6D] = C0 original do ombro
-
-local function findShoulder(character)
-	local torso = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")
-	if not torso then
-		return nil
-	end
-	return torso:FindFirstChild("RightShoulder") or torso:FindFirstChild("Right Shoulder")
-end
-
 local function setTrail(character, enabled)
 	for _, obj in ipairs(character:GetDescendants()) do
 		if obj:IsA("Trail") and obj.Name == "RastroArma" then

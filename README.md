@@ -1,4 +1,4 @@
-EUDORA NO ROBLOX - v4 (animacoes de golpe + particulas + loja de caixas)
+EUDORA NO ROBLOX - v4.1 (correcao da arma na mao; v4: golpe + particulas + loja)
 ==============================
 
 COMO ABRIR E JOGAR (2 minutos)
@@ -21,6 +21,19 @@ CONTROLES
                        Tecla B de proposito: nao conflita com
                        Q/E/R/F/G (poderes), C (herois) nem I (itens)
 - Camera: botao direito do mouse + arrastar; zoom na rodinha.
+
+O QUE MUDOU NA V4.1 (correcao)
+------------------------------
+- ARMA NA MAO CORRIGIDA: na v4 a espada do Francisco (e as armas
+  dos outros herois) ficava fixa e apontada PRA BAIXO. Agora a
+  espada fica em pe, inclinada pra frente em pose de prontidao,
+  com a guarda acima do punho; o machadao do Thiago fica com a
+  cabeca pra cima; o cajado da Francisca e do Timoteo fica em pe
+  com o cristal no topo; o violao do Paulo fica atravessado na
+  frente do corpo. O braco direito repousa levemente pra frente,
+  entao a arma nao fica colada/rigida ao lado do corpo.
+- O golpe continua igual: arma de mao levanta e corta, cajado
+  sobe e varre pro lado, com rastro brilhante.
 
 O QUE MUDOU NA V4
 -----------------
