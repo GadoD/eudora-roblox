@@ -330,10 +330,25 @@ def island(cx, ground, accent, name, portal_color, deco, tema="gelo"):
         part("Plataforma", (150, 4, 150), (cx, 0, 0), ground, "smooth"),
         part("Borda", (156, 3, 156), (cx, -2.8, 0), accent, "slate"),
         disc("PracaIlha", 34, 0.6, (cx, 2.3, 34), accent, "cobble"),
-        caixa("EstradaIlha", (13, 0.5, 95), (cx, 2.25, -8), accent, "cobble"),
-        caixa("EstradaIlhaLateral", (95, 0.5, 11), (cx, 2.25, -30), accent, "cobble"),
+        caixa("EstradaIlha", (14, 0.5, 122), (cx, 2.25, -4), accent, "cobble"),
         portal("PortalVoltar", cx, 56, portal_color, "Voltar para a Vila"),
     ]
+    # v6: caminho reto cercado + portao do chefao no fim (z=-64)
+    for sgn in (-1, 1):
+        items.append(caixa("CercaCaminho", (1.2, 3.2, 118), (cx + 8.2 * sgn, 3.6, -4),
+                           accent, "slate"))
+        items.append(caixa("PilarPortao", (3.4, 15, 3.4), (cx + 8.2 * sgn, 9.5, -64),
+                           (92, 86, 112), "slate"))
+        items.append(part("CristalPortao", (2.2, 2.2, 2.2), (cx + 8.2 * sgn, 18.2, -64),
+                          portal_color, "neon", shape="ball", collide=False,
+                          children=[luz(portal_color, 1.3, 28)]))
+    items.append(caixa("ArcoPortao", (20, 2.6, 3.6), (cx, 17.6, -64), (92, 86, 112), "slate"))
+    items.append(part("PlacaPortao", (2, 9, 2), (cx + 12, 6.5, -58), (110, 78, 48), "wood",
+                      children=[sign("Chefao no fim do caminho!", (255, 220, 150),
+                                     (11, 2.6), (0, 2.4, 0))]))
+    items.append(part("PlacaInicio", (2, 9, 2), (cx - 12, 6.5, 44), (110, 78, 48), "wood",
+                      children=[sign(name + " - siga o caminho reto", (255, 255, 255),
+                                     (12, 2.6), (0, 2.4, 0))]))
     items.append(part("Totem", (2, 10, 2), (cx - 13, 7, 42), accent, "slate",
                       children=[sign(name, (255, 255, 255), (11, 2.6), (0, 2.4, 0))]))
     # lampioes/tochas ao longo da estrada da ilha
@@ -370,6 +385,18 @@ def island(cx, ground, accent, name, portal_color, deco, tema="gelo"):
             items.append(disc("Lava", 19, 0.7, (cx + dx, 2.35, dz), (255, 95, 30), "neon",
                               collide=False, children=[luz((255, 110, 45), 1.0, 26)]))
         items.append(caixa("PonteLava", (7, 1, 30), (cx, 3.0, -16), (120, 92, 72), "planks"))
+    elif tema in ("floresta", "deserto", "cristal", "cemiterio"):
+        for i, (dx, dz) in enumerate(spots):
+            h = 11 + (i % 3) * 5
+            items.append(part("MarcoTema", (h, 5, 5), (cx + dx, 2 + h / 2, dz), deco, "slate",
+                              shape="cylinder", rz=math.pi / 2))
+            items.append(part("PontaTema", (3.2, 3.2, 3.2), (cx + dx, 2 + h + 1.4, dz),
+                              portal_color, "neon", shape="ball", collide=False,
+                              children=[luz(portal_color, 1.0, 22), particulas(6)]))
+        for dx, dz in [(-42, 34), (42, 34), (-62, -8), (62, -16), (-24, 58), (24, 58)]:
+            items.append(pinheiro(cx + dx, dz, accent, 1.0))
+        for dx, dz in [(-36, -44), (36, -46), (-48, 18), (48, 20)]:
+            items.append(pedra(cx + dx, dz, 6.0))
     else:  # sombria: arvores mortas, tumulos, cristais roxos, neblina de particulas
         for i, (dx, dz) in enumerate(spots):
             h = 12 + (i % 3) * 5
@@ -678,6 +705,24 @@ def build_workspace():
     items.append(portal("PortalGelo", -34, 88, (120, 210, 255), "Ilha do Gelo"))
     items.append(portal("PortalVulcao", 0, 96, (255, 120, 50), "Ilha do Vulcao"))
     items.append(portal("PortalSombria", 34, 88, (160, 100, 255), "Ilha Sombria"))
+    items.append(portal("PortalFloresta", -68, 88, (80, 220, 130), "Floresta Encantada"))
+    items.append(portal("PortalDeserto", 68, 88, (245, 205, 110), "Deserto das Ruinas"))
+    items.append(portal("PortalCristal", -17, 112, (110, 235, 255), "Caverna de Cristal"))
+    items.append(portal("PortalCemiterio", 17, 112, (200, 205, 225), "Cemiterio Antigo"))
+    # v6: area de treino (oeste da vila) - ficar nela ganha Forca
+    items.append(disc("ChaoTreino", 34, 0.7, (-85, 0.35, -35), (205, 175, 130), "sand"))
+    items.append(part("PlacaTreino", (2, 10, 2), (-85, 5, -16), (110, 78, 48), "wood",
+                      children=[sign("Area de Treino: fique aqui pra ganhar Forca!",
+                                     (255, 230, 160), (13, 2.8), (0, 2.6, 0))]))
+    for dx, dz in [(-8, -8), (8, -8), (-8, 8), (8, 8), (0, 0)]:
+        items.append(caixa("BonecoTreinoBase", (2.6, 1.2, 2.6), (-85 + dx, 0.9, -35 + dz),
+                           (105, 74, 46), "wood"))
+        items.append(cilindro_v("BonecoTreino", 2.2, 5.5, (-85 + dx, 4.2, -35 + dz),
+                                (190, 150, 95), "wood"))
+        items.append(part("CabecaBoneco", (1.8, 1.8, 1.8), (-85 + dx, 7.8, -35 + dz),
+                          (220, 185, 130), "smooth", shape="ball"))
+    for dx, dz in [(-14, 0), (14, 0), (0, -14), (0, 14)]:
+        items.append(barril(-85 + dx, -35 + dz))
     items.append(part("PlacaPortais", (2, 9, 2), (0, 4.5, 74), (110, 78, 48), "wood",
                       children=[sign("Portais das Ilhas", (255, 240, 190), (10, 2.4), (0, 2.2, 0))]))
     build_vila_extra(items)
@@ -685,6 +730,10 @@ def build_workspace():
     items.append(island(600, (215, 240, 252), (120, 190, 235), "Ilha do Gelo", (120, 210, 255), (170, 225, 250), "gelo"))
     items.append(island(1200, (74, 62, 60), (235, 110, 45), "Ilha do Vulcao", (255, 120, 50), (120, 80, 70), "vulcao"))
     items.append(island(1800, (62, 52, 92), (140, 95, 220), "Ilha Sombria", (160, 100, 255), (90, 70, 130), "sombria"))
+    items.append(island(2400, (70, 140, 80), (60, 190, 110), "Floresta Encantada", (80, 220, 130), (50, 130, 75), "floresta"))
+    items.append(island(3000, (232, 205, 150), (215, 175, 95), "Deserto das Ruinas", (245, 205, 110), (195, 160, 105), "deserto"))
+    items.append(island(3600, (70, 95, 130), (110, 220, 245), "Caverna de Cristal", (110, 235, 255), (90, 170, 210), "cristal"))
+    items.append(island(4200, (88, 92, 105), (160, 165, 185), "Cemiterio Antigo", (200, 205, 225), (110, 115, 135), "cemiterio"))
     return Item("Workspace", "Workspace", [
         p_float("Gravity", 196.2)], items)
 
@@ -699,7 +748,8 @@ def build():
                        os.path.join(ROOT, "src/ReplicatedStorage/EudoraData.lua"))
     remotes = Item("Folder", "Remotes", [], [
         Item("RemoteEvent", n) for n in
-        ["ChooseHero", "Attack", "Power", "InventoryUpdate", "Toast", "UseItem", "BuyCrate", "CrateResult"]])
+        ["ChooseHero", "Attack", "Power", "InventoryUpdate", "Toast", "UseItem", "BuyCrate", "CrateResult",
+         "V6Action", "V6Update", "V6Result"]])
     replicated = Item("ReplicatedStorage", "ReplicatedStorage", [], [data, remotes])
     server = Item("ServerScriptService", "ServerScriptService", [], [
         script_item("Script", "GameServer",

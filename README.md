@@ -1,5 +1,61 @@
-EUDORA NO ROBLOX - v4.2 (acerto do golpe; v4.1: arma na mao; v4: golpe + particulas + loja)
+EUDORA NO ROBLOX - v6 (mundos em caminho, treino, pets, roleta/craft, arvore, renascer, salvamento)
 ==============================
+
+O QUE MUDOU NA V6
+-----------------
+- MUNDOS EM CAMINHO RETO: cada mundo e um caminho reto cercado, com
+  monstros ao longo dele e o CHEFAO no portao no fim. Derrotar o
+  chefao desbloqueia o proximo mundo (portal na vila, ao sul).
+  Ordem: 1 Ilha do Gelo > 2 Ilha do Vulcao > 3 Ilha Sombria >
+  4 Floresta Encantada > 5 Deserto das Ruinas > 6 Caverna de
+  Cristal > 7 Cemiterio Antigo. Mundo trancado avisa o requisito.
+  Monstros mais fortes e mais ouro/XP a cada mundo. Dentro do
+  mundo: mate 8 monstros -> mini-chefe -> chefao no fim do caminho.
+- CHEFAO DE EVENTO: a cada ~20 segundos pode aparecer um mini-chefe
+  aleatorio no caminho do mundo onde voce esta (aviso na tela).
+- AREA DE TREINO: a oeste da vila (placa "Area de Treino"). Ficar
+  nela ganha FORCA com o tempo; Forca aumenta seu dano (teto +200%).
+  O contador aparece no painel inferior esquerdo.
+- OVOS E PETS (tecla P ou botao "Pets (P)"): compre ovos com ouro
+  (Ovo da Vila 500, Ovo das Ilhas 3.000, Ovo Ancestral 15.000),
+  choque e ganhe um pet com raridade (Comum ate Ancestral). Ate 3
+  pets equipados seguem voce flutuando e dao bonus de dano, ouro,
+  XP, HP, mana ou velocidade. Chefao de mundo tambem dropa ovo.
+- ROLETA E CRAFT DE PECAS (tecla K ou botao "Forja (K)"): gire a
+  roleta (gratis a cada 2 minutos, depois 300 de ouro por giro) e
+  ganhe pecas de arma - Lamina/Cristal, Cabo, Guarda e Runa - com
+  raridade. Equipe 1 peca por espaco pra somar dano. CRAFT: funda
+  3 pecas iguais (mesmo espaco e raridade) numa da raridade acima.
+- ARVORE DE HABILIDADES (tecla T ou botao "Arvore (T)"): compre
+  nos com ouro - dano, HP, ouro, XP, critico, mana, velocidade,
+  recarga e Furia Ancestral. Alguns nos pedem o anterior.
+- RENASCER (botao no fim do painel da Arvore, tecla T): zera nivel,
+  XP, ouro, itens, pecas, arvore, treino e mundos - mas MANTEM OS
+  PETS - e ganha +50% de dano e ouro permanentes por renascimento.
+  Requisito: nivel 25 OU ter desbloqueado o Mundo 3. Pede
+  confirmacao (clique duas vezes) mostrando o que zera e o que fica.
+- SALVAMENTO (DataStore): salva nivel, XP, ouro, heroi, inventario,
+  pets, ovos, pecas, arvore, treino, mundos e renascimentos. Salva
+  ao sair, a cada 2,5 minutos e ao fechar o servidor. Se o
+  carregamento falhar, a sessao NAO salva (nunca apaga save bom).
+  No jogo publicado salva sozinho. Pra testar no Studio: publique
+  uma vez (File > Publish to Roblox, pode deixar privado), depois
+  ligue Home > Game Settings > Security >
+  "Enable Studio Access to API Services", aperte Play, ganhe algo,
+  saia e entre de novo: deve aparecer "Progresso carregado!".
+  Atencao: teste no Studio grava no mesmo save do jogo publicado.
+
+MAPA DE TECLAS (sem conflito)
+-----------------------------
+- Clique / Q ......... ataque basico
+- E, R, F, G ......... poderes (G = assinatura)
+- C .................. herois
+- I ou Tab ........... inventario
+- B .................. loja de caixas
+- T .................. arvore de habilidades (+ renascer)
+- P .................. pets e ovos
+- K .................. forja: roleta e craft de pecas
+Todos os paineis tambem tem botao na tela (celular).
 
 COMO ABRIR E JOGAR (2 minutos)
 ------------------------------

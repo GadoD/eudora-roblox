@@ -19,6 +19,18 @@ local ToastRemote = Remotes:WaitForChild("Toast")
 local UseItemRemote = Remotes:WaitForChild("UseItem")
 local BuyCrateRemote = Remotes:WaitForChild("BuyCrate")
 local CrateResultRemote = Remotes:WaitForChild("CrateResult")
+local V6ActionRemote = Remotes:WaitForChild("V6Action")
+local V6UpdateRemote = Remotes:WaitForChild("V6Update")
+local V6ResultRemote = Remotes:WaitForChild("V6Result")
+
+-- Hooks da v6 (definidos no bloco v6 no fim do arquivo): multiplicadores
+-- de pets/arvore/treino/renascer, bonus de atributos e desbloqueio.
+local v6Mult = function(player, kind) return 1 end
+local v6StatBonus = function(player) return { Damage=0, Defense=0, Health=0, Mana=0, Speed=0 } end
+local v6CritBonus = function(player) return 0 end
+local v6CooldownMult = function(player) return 1 end
+local v6OnBossKill = function(player, islandId) end
+local v6Sync = function(player) end
 
 local FOUNTAIN = Vector3.new(0, 4, 16)
 local VILLAGE_FIELD = Vector3.new(0, 4, -95)
@@ -148,6 +160,9 @@ local function setupPlayer(player)
 	player:SetAttribute("BonusHealth", 0)
 	player:SetAttribute("BonusMana", 0)
 	player:SetAttribute("BonusSpeed", 0)
+	player:SetAttribute("Forca", 0)
+	player:SetAttribute("Renascer", 0)
+	player:SetAttribute("Mundo", 1)
 	playerState[player] = {
 		HeroId = "francisco",
 		Cooldowns = {},
@@ -163,7 +178,13 @@ local function setupPlayer(player)
 		BonusDamage = 3,
 		PortalDebounce = 0,
 		ChestAt = 0,
+		-- v6
+		Pets = {}, Eggs = { 0, 0, 0 }, Parts = {}, EquippedParts = {},
+		Skills = {}, Training = 0, WorldUnlocked = 1, Rebirths = 0,
+		FreeSpinAt = 0, SaveOk = false, SaveLoaded = false,
 	}
+	local oldLs = player:FindFirstChild("leaderstats")
+	if oldLs then oldLs:Destroy() end
 	local leaderstats = Instance.new("Folder")
 	leaderstats.Name = "leaderstats"
 	local level = Instance.new("IntValue")
@@ -186,6 +207,7 @@ local function syncLeaderstats(player)
 end
 
 local function gainXP(player, amount)
+	amount = math.floor(amount * v6Mult(player, "XP") + 0.5)
 	local level = player:GetAttribute("Level")
 	local xp = player:GetAttribute("XP") + amount
 	while xp >= Data.XPForLevel(level) do
@@ -217,6 +239,7 @@ local function gainXP(player, amount)
 end
 
 local function gainGold(player, amount)
+	amount = math.floor(amount * v6Mult(player, "Gold") + 0.5)
 	player:SetAttribute("Gold", player:GetAttribute("Gold") + amount)
 	syncLeaderstats(player)
 end
@@ -571,7 +594,7 @@ local function damageMonster(model, amount, attacker)
 		return
 	end
 	info.LastHitBy = attacker
-	local crit = math.random() < 0.15
+	local crit = math.random() < 0.15 + (attacker and v6CritBonus(attacker) or 0)
 	local final = crit and amount * 1.6 or amount
 	info.Humanoid:TakeDamage(final)
 	if info.Root then
@@ -771,7 +794,7 @@ end
 
 local function heroDamage(player, hero, mult)
 	local levelBonus = 1 + (player:GetAttribute("Level") - 1) * 0.08
-	return (hero.Damage + playerState[player].BonusDamage) * mult * levelBonus
+	return (hero.Damage + playerState[player].BonusDamage) * mult * levelBonus * v6Mult(player, "Damage")
 end
 
 local function usePower(player, powerIndex)
@@ -793,7 +816,7 @@ local function usePower(player, powerIndex)
 		toast(player, "Mana insuficiente para " .. power.Name)
 		return
 	end
-	state.Cooldowns[power.Key] = now + power.Cooldown
+	state.Cooldowns[power.Key] = now + power.Cooldown * v6CooldownMult(player)
 	player:SetAttribute("Mana", mana - power.Mana)
 	local damage = heroDamage(player, hero, power.DamageMult)
 	local color = colorOf(hero.Accent)
@@ -1182,13 +1205,14 @@ local function islandById(id)
 end
 
 local function spawnIslandMonster(island, kind)
+	-- v6: mundo = caminho reto (z de +40 ate -55), chefao no portao final
 	local center = Vector3.new(island.Center[1], island.Center[2], island.Center[3])
-	local offset = Vector3.new(math.random(-35, 35), 4, math.random(-35, 35))
-	if kind == "miniboss" then
-		makeMonster(island.MiniBossName, center + Vector3.new(0, 5, -20), colorOf(island.MonsterColor),
-			island.BaseHP * 6, island.BaseDamage * 1.8, island.XP * 5, island.Gold * 5, 1.7, island.Id, "miniboss")
+	local offset = Vector3.new(math.random(-8, 8), 4, math.random(-52, 34))
+	if kind == "miniboss" or kind == "event" then
+		makeMonster(island.MiniBossName, center + Vector3.new(0, 5, -18), colorOf(island.MonsterColor),
+			island.BaseHP * 6, island.BaseDamage * 1.8, island.XP * 5, island.Gold * 5, 1.7, island.Id, kind)
 	elseif kind == "boss" then
-		makeMonster(island.BossName, center + Vector3.new(0, 6, -25), colorOf(island.MonsterColor),
+		makeMonster(island.BossName, center + Vector3.new(0, 6, -56), colorOf(island.MonsterColor),
 			island.BaseHP * 16, island.BaseDamage * 2.6, island.XP * 14, island.Gold * 14, 2.4, island.Id, "boss")
 	else
 		makeMonster(island.MonsterName, center + offset, colorOf(island.MonsterColor),
@@ -1200,6 +1224,12 @@ onIslandKill = function(islandId, kind, killer)
 	local island = islandById(islandId)
 	local state = islandState[islandId]
 	if not island or not state then
+		return
+	end
+	if kind == "event" then
+		if killer then
+			toast(killer, "Chefao do evento derrotado! Bonus de ouro e XP ja caiu.")
+		end
 		return
 	end
 	if kind == "monster" and state.Phase == "monsters" then
@@ -1220,10 +1250,13 @@ onIslandKill = function(islandId, kind, killer)
 			toast(killer, "CHEFÃO: " .. island.BossName .. "!")
 		end
 	elseif kind == "boss" then
+		if killer then
+			v6OnBossKill(killer, islandId)
+		end
 		state.Phase = "monsters"
 		state.Kills = 0
 		if killer then
-			toast(killer, "Ilha limpa! As ondas recomecam...")
+			toast(killer, island.Name .. " limpa! Proximo mundo desbloqueado no portal da vila.")
 		end
 		for _ = 1, 5 do
 			spawnIslandMonster(island, "monster")
@@ -1266,9 +1299,13 @@ end)
 -- Portais (Parts nomeadas no mapa: PortalGelo, PortalVulcao, PortalSombria, PortalVoltar)
 ----------------------------------------------------------------------
 local PORTALS = {
-	PortalGelo = { Dest = Vector3.new(600, 8, 38), Label = "Ilha do Gelo - mate 8 monstros p/ chamar o mini-chefe" },
-	PortalVulcao = { Dest = Vector3.new(1200, 8, 38), Label = "Ilha do Vulcao - mate 8 monstros p/ chamar o mini-chefe" },
-	PortalSombria = { Dest = Vector3.new(1800, 8, 38), Label = "Ilha Sombria - mate 8 monstros p/ chamar o mini-chefe" },
+	PortalGelo = { World = 1, Dest = Vector3.new(600, 8, 46), Label = "Mundo 1: Ilha do Gelo - siga o caminho e derrote o chefao no fim!" },
+	PortalVulcao = { World = 2, Dest = Vector3.new(1200, 8, 46), Label = "Mundo 2: Ilha do Vulcao - siga o caminho e derrote o chefao no fim!" },
+	PortalSombria = { World = 3, Dest = Vector3.new(1800, 8, 46), Label = "Mundo 3: Ilha Sombria - siga o caminho e derrote o chefao no fim!" },
+	PortalFloresta = { World = 4, Dest = Vector3.new(2400, 8, 46), Label = "Mundo 4: Floresta Encantada - siga o caminho e derrote o chefao no fim!" },
+	PortalDeserto = { World = 5, Dest = Vector3.new(3000, 8, 46), Label = "Mundo 5: Deserto das Ruinas - siga o caminho e derrote o chefao no fim!" },
+	PortalCristal = { World = 6, Dest = Vector3.new(3600, 8, 46), Label = "Mundo 6: Caverna de Cristal - siga o caminho e derrote o chefao no fim!" },
+	PortalCemiterio = { World = 7, Dest = Vector3.new(4200, 8, 46), Label = "Mundo 7: Cemiterio Antigo - siga o caminho e derrote o chefao no fim!" },
 	PortalVoltar = { Dest = FOUNTAIN, Label = "Vila do Paulo" },
 }
 
@@ -1286,6 +1323,12 @@ local function hookPortals()
 					return
 				end
 				state.PortalDebounce = os.clock() + 2
+				if info.World and (state.WorldUnlocked or 1) < info.World then
+					local prev = Data.Islands[info.World - 1]
+					toast(player, "Mundo trancado! Derrote o chefao no fim do caminho de "
+						.. (prev and prev.Name or "mundo anterior") .. " pra desbloquear.")
+					return
+				end
 				local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 				if root then
 					root.CFrame = CFrame.new(info.Dest)
@@ -1337,6 +1380,10 @@ recalcStats = function(player)
 				totals[key] = value + (stats[key] or 0)
 			end
 		end
+	end
+	local extra = v6StatBonus(player)
+	for key, value in pairs(totals) do
+		totals[key] = value + (extra[key] or 0)
 	end
 	state.BonusDamage = totals.Damage
 	player:SetAttribute("BonusDamage", totals.Damage)
@@ -1597,8 +1644,761 @@ Players.PlayerAdded:Connect(function(player)
 	end)
 end)
 
+print("[Eudora] Servidor v6: mundos em caminho, treino, pets/ovos, roleta/craft, arvore (T), renascer e salvamento.")
+
+----------------------------------------------------------------------
+-- v6: mundos em caminho, treino, ovos/pets, roleta/craft de pecas,
+-- arvore de habilidades, renascer e salvamento (DataStore).
+-- Servidor manda em ouro, sorteios, chocada, compras e renascimento.
+----------------------------------------------------------------------
+local TRAIN_POS = Vector3.new(-85, 3, -35) -- area de treino na vila (mapa)
+local TRAIN_RADIUS = 16
+local SPIN_PRICE = 300
+local FREE_SPIN_SECONDS = 120
+
+local function skillRank(state, id)
+	return (state and state.Skills and state.Skills[id]) or 0
+end
+
+local function skillTotal(state, kind)
+	local total = 0
+	for _, node in ipairs(Data.SkillNodes) do
+		if node.Kind == kind then
+			total = total + skillRank(state, node.Id) * node.PerRank
+		end
+	end
+	return total
+end
+
+local function petBonus(state, kind)
+	local total = 0
+	for _, pet in ipairs(state.Pets or {}) do
+		if pet.Equipped and pet.BonusKind == kind then
+			total = total + (pet.Bonus or 0)
+		end
+	end
+	return total
+end
+
+v6Mult = function(player, kind)
+	local state = playerState[player]
+	if not state then return 1 end
+	local mult = 1
+	if kind == "Damage" then
+		mult = mult + skillTotal(state, "DamagePct") / 100
+		mult = mult + petBonus(state, "Damage") / 100
+		-- treino: +2% por raiz da Forca, teto +200%
+		mult = mult + math.min(2, math.sqrt(state.Training or 0) * 0.02)
+		mult = mult + (state.Rebirths or 0) * Data.Rebirth.BonusPerRebirth
+	elseif kind == "Gold" then
+		mult = mult + skillTotal(state, "GoldPct") / 100
+		mult = mult + petBonus(state, "Gold") / 100
+		mult = mult + (state.Rebirths or 0) * Data.Rebirth.BonusPerRebirth
+	elseif kind == "XP" then
+		mult = mult + skillTotal(state, "XPPct") / 100
+		mult = mult + petBonus(state, "XP") / 100
+	end
+	return mult
+end
+
+v6StatBonus = function(player)
+	local state = playerState[player]
+	local totals = { Damage = 0, Defense = 0, Health = 0, Mana = 0, Speed = 0 }
+	if not state then return totals end
+	totals.Health = skillTotal(state, "Health") + petBonus(state, "Health")
+	totals.Mana = skillTotal(state, "Mana") + petBonus(state, "Mana")
+	totals.Speed = skillTotal(state, "Speed") + petBonus(state, "Speed")
+	-- pecas de arma equipadas (roleta/craft): dano direto
+	for _, part in pairs(state.EquippedParts or {}) do
+		totals.Damage = totals.Damage + (part.Power or 0)
+	end
+	return totals
+end
+
+v6CritBonus = function(player)
+	local state = playerState[player]
+	return state and skillTotal(state, "CritPct") / 100 or 0
+end
+
+v6CooldownMult = function(player)
+	local state = playerState[player]
+	local pct = state and skillTotal(state, "CooldownPct") or 0
+	return math.max(0.5, 1 - pct / 100)
+end
+
+v6OnBossKill = function(player, islandId)
+	local state = playerState[player]
+	if not state then return end
+	for i, island in ipairs(Data.Islands) do
+		if island.Id == islandId and i >= (state.WorldUnlocked or 1) and i < #Data.Islands then
+			state.WorldUnlocked = i + 1
+			player:SetAttribute("Mundo", state.WorldUnlocked)
+			state.Eggs[2] = (state.Eggs[2] or 0) + 1
+			toast(player, "Novo mundo desbloqueado: " .. Data.Islands[i + 1].Name
+				.. "! Use o portal na vila. Bonus: +1 Ovo das Ilhas (tecla P)")
+			v6Sync(player)
+		end
+	end
+end
+
+local function publicState(player)
+	local state = playerState[player]
+	if not state then return nil end
+	return {
+		Pets = state.Pets, Eggs = state.Eggs, Parts = state.Parts,
+		EquippedParts = state.EquippedParts, Skills = state.Skills,
+		Training = state.Training, WorldUnlocked = state.WorldUnlocked,
+		Rebirths = state.Rebirths,
+		FreeSpinIn = math.max(0, (state.FreeSpinAt or 0) - os.time()),
+		Gold = player:GetAttribute("Gold"), Level = player:GetAttribute("Level"),
+	}
+end
+
+v6Sync = function(player)
+	local data = publicState(player)
+	if data then
+		V6UpdateRemote:FireClient(player, data)
+	end
+end
+
+----------------------------------------------------------------------
+-- Pets seguindo o heroi (pecas flutuantes simples, ate 3 equipados)
+----------------------------------------------------------------------
+local petModels = {} -- [player] = { Model, ... }
+
+local function clearPetModels(player)
+	for _, model in ipairs(petModels[player] or {}) do
+		model:Destroy()
+	end
+	petModels[player] = {}
+end
+
+local function rebuildPets(player)
+	clearPetModels(player)
+	local state = playerState[player]
+	if not state then return end
+	local slot = 0
+	for _, pet in ipairs(state.Pets) do
+		if pet.Equipped and slot < 3 then
+			slot = slot + 1
+			local model = Instance.new("Model")
+			model.Name = "Pet_" .. pet.Name
+			local body = Instance.new("Part")
+			body.Name = "Corpo"
+			body.Shape = Enum.PartType.Ball
+			body.Size = Vector3.new(1.5, 1.5, 1.5)
+			body.Color = colorOf(pet.Color)
+			body.Material = Enum.Material.Neon
+			body.Anchored = true
+			body.CanCollide = false
+			body.CanQuery = false
+			body.Parent = model
+			for _, side in ipairs({ -0.32, 0.32 }) do
+				local eye = Instance.new("Part")
+				eye.Shape = Enum.PartType.Ball
+				eye.Size = Vector3.new(0.28, 0.28, 0.28)
+				eye.Color = Color3.fromRGB(25, 25, 35)
+				eye.Anchored = true
+				eye.CanCollide = false
+				eye.CanQuery = false
+				eye.Parent = model
+				eye:SetAttribute("EyeSide", side)
+			end
+			local gui = Instance.new("BillboardGui")
+			gui.Size = UDim2.new(4.4, 0, 1.0, 0)
+			gui.StudsOffset = Vector3.new(0, 1.5, 0)
+			gui.AlwaysOnTop = false
+			gui.MaxDistance = 60
+			local label = Instance.new("TextLabel")
+			label.Size = UDim2.new(1, 0, 1, 0)
+			label.BackgroundTransparency = 1
+			label.Text = pet.Name .. " (" .. pet.Rarity .. ")"
+			label.TextColor3 = colorOf(Data.RarityByName[pet.Rarity].Color)
+			label.TextStrokeTransparency = 0.3
+			label.Font = Enum.Font.GothamBold
+			label.TextScaled = true
+			label.Parent = gui
+			gui.Parent = body
+			model.Parent = Workspace
+			table.insert(petModels[player], model)
+		end
+	end
+end
+
+task.spawn(function()
+	while true do
+		task.wait(0.08)
+		local t = os.clock()
+		for player, models in pairs(petModels) do
+			local root = player.Character
+				and player.Character:FindFirstChild("HumanoidRootPart")
+			for i, model in ipairs(models) do
+				local body = model:FindFirstChild("Corpo")
+				if root and body then
+					local angle = (i - 1) * (math.pi * 2 / 3)
+					local offset = root.CFrame:VectorToWorldSpace(
+						Vector3.new(math.sin(angle) * 3.4, 2.6 + math.sin(t * 3 + i) * 0.45,
+							math.cos(angle) * 3.4))
+					body.CFrame = CFrame.new(root.Position + offset, root.Position)
+					for _, child in ipairs(model:GetChildren()) do
+						local side = child:GetAttribute("EyeSide")
+						if side then
+							child.CFrame = body.CFrame * CFrame.new(side, 0.18, -0.68)
+						end
+					end
+				end
+			end
+		end
+	end
+end)
+
+----------------------------------------------------------------------
+-- Area de treino: ficar nela ganha Forca (dano) com o tempo
+----------------------------------------------------------------------
+task.spawn(function()
+	while true do
+		task.wait(1)
+		for _, player in ipairs(Players:GetPlayers()) do
+			local state = playerState[player]
+			local root = player.Character
+				and player.Character:FindFirstChild("HumanoidRootPart")
+			if state and root and flatDist(root.Position, TRAIN_POS) <= TRAIN_RADIUS
+				and math.abs(root.Position.Y - TRAIN_POS.Y) <= 10 then
+				local before = state.Training or 0
+				state.Training = math.min(10000, before + 2)
+				player:SetAttribute("Forca", state.Training)
+				if state.Training % 20 == 0 and state.Training ~= before then
+					particleBurst(root.Position + Vector3.new(0, 2, 0),
+						Color3.fromRGB(255, 170, 70), 24, 10, 0.5, 0.8, 4)
+					toast(player, "Treinando! Forca " .. state.Training
+						.. " (dano +" .. math.floor(math.min(200,
+							math.sqrt(state.Training) * 2)) .. "%)")
+					v6Sync(player)
+				end
+			end
+		end
+	end
+end)
+
+----------------------------------------------------------------------
+-- Chefao de evento: a cada ~20s pode aparecer num mundo com jogador
+----------------------------------------------------------------------
+task.spawn(function()
+	while true do
+		task.wait(20)
+		for _, island in ipairs(Data.Islands) do
+			local cx = island.Center[1]
+			local present = {}
+			for _, player in ipairs(Players:GetPlayers()) do
+				local root = player.Character
+					and player.Character:FindFirstChild("HumanoidRootPart")
+				if root and math.abs(root.Position.X - cx) < 80
+					and math.abs(root.Position.Z) < 80 then
+					table.insert(present, player)
+				end
+			end
+			local hasEvent = false
+			for _, info in pairs(monsters) do
+				if info.IslandId == island.Id and info.Kind == "event" then
+					hasEvent = true
+				end
+			end
+			if #present > 0 and not hasEvent and math.random() < 0.4 then
+				spawnIslandMonster(island, "event")
+				for _, player in ipairs(present) do
+					toast(player, "EVENTO: " .. island.MiniBossName
+						.. " apareceu no caminho de " .. island.Name .. "!")
+				end
+			end
+		end
+	end
+end)
+
+----------------------------------------------------------------------
+-- Acoes v6 do cliente (servidor valida tudo)
+----------------------------------------------------------------------
+local function spendGold(player, amount)
+	local gold = player:GetAttribute("Gold") or 0
+	if gold < amount then
+		toast(player, "Ouro insuficiente: precisa de " .. amount
+			.. " (voce tem " .. gold .. ")")
+		return false
+	end
+	player:SetAttribute("Gold", gold - amount)
+	syncLeaderstats(player)
+	return true
+end
+
+local function rollPart()
+	local slotDef = Data.PartSlots[math.random(1, #Data.PartSlots)]
+	local rarity = rollFromWeights({ 45, 28, 15, 7, 3, 1.4, 0.45, 0.15 })
+	return {
+		Slot = slotDef.Slot,
+		Name = slotDef.Names[math.random(1, #slotDef.Names)],
+		Rarity = rarity.Name, Tier = rarity.Tier,
+		Power = rarity.Tier * rarity.Tier + math.random(0, rarity.Tier),
+	}
+end
+
+local function doRebirth(player)
+	local state = playerState[player]
+	local level = player:GetAttribute("Level") or 1
+	if level < Data.Rebirth.RequiredLevel
+		and (state.WorldUnlocked or 1) < Data.Rebirth.RequiredWorld then
+		toast(player, "Pra renascer: nivel " .. Data.Rebirth.RequiredLevel
+			.. " OU desbloquear o Mundo " .. Data.Rebirth.RequiredWorld
+			.. " (" .. Data.Islands[Data.Rebirth.RequiredWorld].Name .. ").")
+		return
+	end
+	-- zera tudo, mantem os pets (e o contador de renascimentos)
+	local pets = state.Pets
+	local rebirths = (state.Rebirths or 0) + 1
+	setupPlayer(player)
+	state = playerState[player]
+	state.Pets = pets
+	state.Rebirths = rebirths
+	player:SetAttribute("Renascer", rebirths)
+	player:SetAttribute("Mundo", 1)
+	player:SetAttribute("Forca", 0)
+	recalcStats(player)
+	applyHero(player)
+	rebuildPets(player)
+	local root = player.Character
+		and player.Character:FindFirstChild("HumanoidRootPart")
+	if root then
+		root.CFrame = CFrame.new(FOUNTAIN)
+		particleBurst(root.Position + Vector3.new(0, 3, 0),
+			Color3.fromRGB(255, 240, 180), 120, 22, 0.7, 1.3, -4)
+		shockwaveRing(root.Position, 16, Color3.fromRGB(255, 220, 120))
+	end
+	InventoryRemote:FireClient(player, state.Items)
+	v6Sync(player)
+	toast(player, "RENASCEU! Renascer x" .. rebirths .. ": +"
+		.. (rebirths * 50) .. "% dano e ouro permanentes. Pets mantidos!")
+end
+
+V6ActionRemote.OnServerEvent:Connect(function(player, action, arg)
+	local state = playerState[player]
+	if not state or type(action) ~= "string" then return end
+
+	if action == "buyEgg" and type(arg) == "number" and Data.Eggs[arg] then
+		local egg = Data.Eggs[arg]
+		if spendGold(player, egg.Price) then
+			state.Eggs[arg] = (state.Eggs[arg] or 0) + 1
+			toast(player, "Comprou " .. egg.Name .. "! Choque no painel Pets (P).")
+		end
+	elseif action == "hatch" and type(arg) == "number" and Data.Eggs[arg] then
+		if (state.Eggs[arg] or 0) < 1 then
+			toast(player, "Voce nao tem esse ovo. Compre no painel Pets (P).")
+			return
+		end
+		state.Eggs[arg] = state.Eggs[arg] - 1
+		local rarity = rollFromWeights(Data.Eggs[arg].Weights)
+		local petType = Data.PetTypes[math.random(1, #Data.PetTypes)]
+		local pet = {
+			Name = petType.Name, Rarity = rarity.Name, Tier = rarity.Tier,
+			Color = petType.Color, BonusKind = petType.BonusKind,
+			Bonus = math.floor(petType.BonusPerTier * rarity.Tier * 10 + 0.5) / 10,
+			Equipped = false,
+		}
+		local equippedCount = 0
+		for _, p in ipairs(state.Pets) do
+			if p.Equipped then equippedCount = equippedCount + 1 end
+		end
+		pet.Equipped = equippedCount < 3
+		table.insert(state.Pets, pet)
+		rebuildPets(player)
+		recalcStats(player)
+		V6ResultRemote:FireClient(player, "pet", pet)
+		local root = player.Character
+			and player.Character:FindFirstChild("HumanoidRootPart")
+		if root then
+			particleBurst(root.Position + Vector3.new(0, 3, 0),
+				colorOf(rarity.Color), 40 + rarity.Tier * 14, 14, 0.6, 1.1, 2)
+		end
+		toast(player, "Chocou: " .. pet.Name .. " " .. pet.Rarity .. "!")
+	elseif action == "togglePet" and type(arg) == "number" and state.Pets[arg] then
+		local pet = state.Pets[arg]
+		if pet.Equipped then
+			pet.Equipped = false
+		else
+			local count = 0
+			for _, p in ipairs(state.Pets) do
+				if p.Equipped then count = count + 1 end
+			end
+			if count >= 3 then
+				toast(player, "Maximo de 3 pets equipados. Desequipe um antes.")
+				return
+			end
+			pet.Equipped = true
+		end
+		rebuildPets(player)
+		recalcStats(player)
+	elseif action == "spin" then
+		local now = os.time()
+		if now >= (state.FreeSpinAt or 0) then
+			state.FreeSpinAt = now + FREE_SPIN_SECONDS
+			toast(player, "Giro gratis da roleta!")
+		elseif not spendGold(player, SPIN_PRICE) then
+			return
+		end
+		local part = rollPart()
+		table.insert(state.Parts, part)
+		V6ResultRemote:FireClient(player, "part", part)
+		toast(player, "Roleta: " .. part.Name .. " " .. part.Rarity
+			.. " (+" .. part.Power .. " dano) - equipe na Forja (K)")
+	elseif action == "equipPart" and type(arg) == "number" and state.Parts[arg] then
+		local part = state.Parts[arg]
+		state.EquippedParts[part.Slot] = part
+		recalcStats(player)
+		toast(player, "Equipou " .. part.Name .. " " .. part.Rarity
+			.. " no espaco " .. part.Slot)
+	elseif action == "combine" and type(arg) == "number" and state.Parts[arg] then
+		local part = state.Parts[arg]
+		if part.Tier >= 8 then
+			toast(player, "Essa peca ja e Ancestral, nao da pra fundir mais.")
+			return
+		end
+		local indexes = {}
+		for i, p in ipairs(state.Parts) do
+			if p.Slot == part.Slot and p.Tier == part.Tier then
+				table.insert(indexes, i)
+			end
+		end
+		if #indexes < 3 then
+			toast(player, "Craft: precisa de 3 pecas " .. part.Slot .. " "
+				.. part.Rarity .. " (voce tem " .. #indexes .. ").")
+			return
+		end
+		-- remove 3 (de tras pra frente) e cria 1 da raridade acima
+		local removed = { indexes[1], indexes[2], indexes[3] }
+		table.sort(removed, function(a, b) return a > b end)
+		for _, i in ipairs(removed) do
+			local gone = state.Parts[i]
+			if state.EquippedParts[gone.Slot] == gone then
+				state.EquippedParts[gone.Slot] = nil
+			end
+			table.remove(state.Parts, i)
+		end
+		local rarity = Data.Rarities[part.Tier + 1]
+		local newPart = {
+			Slot = part.Slot, Name = part.Name, Rarity = rarity.Name,
+			Tier = rarity.Tier,
+			Power = rarity.Tier * rarity.Tier + math.random(0, rarity.Tier),
+		}
+		table.insert(state.Parts, newPart)
+		recalcStats(player)
+		V6ResultRemote:FireClient(player, "part", newPart)
+		toast(player, "Craft: fundiu 3x " .. part.Rarity .. " em "
+			.. newPart.Name .. " " .. newPart.Rarity .. "!")
+	elseif action == "buySkill" and type(arg) == "string" then
+		for _, node in ipairs(Data.SkillNodes) do
+			if node.Id == arg then
+				local rank = skillRank(state, node.Id)
+				if rank >= node.MaxRank then
+					toast(player, node.Name .. " ja esta no rank maximo.")
+					return
+				end
+				if node.Requires and skillRank(state, node.Requires) < 1 then
+					toast(player, "Desbloqueie o no anterior da arvore antes.")
+					return
+				end
+				local cost = node.BaseCost * (rank + 1)
+				if spendGold(player, cost) then
+					state.Skills[node.Id] = rank + 1
+					recalcStats(player)
+					toast(player, node.Name .. " rank " .. (rank + 1)
+						.. "/" .. node.MaxRank .. "!")
+				end
+				break
+			end
+		end
+	elseif action == "rebirth" then
+		doRebirth(player)
+	else
+		return
+	end
+	v6Sync(player)
+end)
+
+----------------------------------------------------------------------
+-- Salvamento completo (DataStore): nivel/XP/ouro/heroi/inventario +
+-- pets, ovos, pecas, arvore, treino, mundos e renascimentos.
+-- Salva ao sair, a cada 2,5 min e no fechamento (BindToClose).
+-- Se o carregamento falhar, a sessao NAO salva (nunca apaga save bom).
+----------------------------------------------------------------------
+local DataStoreService = game:GetService("DataStoreService")
+local RunService = game:GetService("RunService")
+local SAVE_STORE_NAME = "EudoraSave_v1"
+local SAVE_KEY_PREFIX = "EudoraSave_v1_"
+local saveStore = nil
+do
+	local ok, result = pcall(function()
+		return DataStoreService:GetDataStore(SAVE_STORE_NAME)
+	end)
+	if ok then
+		saveStore = result
+	else
+		warn("[Eudora][Save] DataStore indisponivel: " .. tostring(result))
+	end
+end
+
+local function clampInt(value, min, max, fallback)
+	if type(value) ~= "number" or value ~= value then return fallback end
+	return math.clamp(math.floor(value), min, max)
+end
+
+local VALID_KINDS = { equip = true, potion = true, mana = true }
+local function sanitizeItem(raw)
+	if type(raw) ~= "table" or not VALID_KINDS[raw.Kind]
+		or type(raw.Name) ~= "string" or raw.Name == "" then
+		return nil
+	end
+	local rarity = Data.RarityByName[raw.Rarity] or Data.Rarities[1]
+	local item = { Name = string.sub(raw.Name, 1, 80), Kind = raw.Kind,
+		Rarity = rarity.Name, Color = { rarity.Color[1], rarity.Color[2], rarity.Color[3] },
+		Bonus = 0 }
+	if raw.Kind == "equip" then
+		item.Slot = type(raw.Slot) == "string" and raw.Slot or "Reliquia"
+		item.Equipped = raw.Equipped == true
+		local rs = type(raw.Stats) == "table" and raw.Stats or {}
+		item.Stats = {
+			Damage = clampInt(rs.Damage, 0, 500, 0),
+			Defense = clampInt(rs.Defense, 0, 200, 0),
+			Health = clampInt(rs.Health, 0, 2000, 0),
+			Mana = clampInt(rs.Mana, 0, 1000, 0),
+			Speed = clampInt(rs.Speed, 0, 20, 0),
+		}
+		item.Bonus = item.Stats.Damage
+	else
+		item.Count = clampInt(raw.Count, 1, 999, 1)
+	end
+	return item
+end
+
+local function snapshot(player, state)
+	local items, pets, parts = {}, {}, {}
+	for _, item in ipairs(state.Items) do
+		local clean = sanitizeItem(item)
+		if clean and #items < 300 then table.insert(items, clean) end
+	end
+	for _, pet in ipairs(state.Pets) do
+		if #pets < 200 then
+			table.insert(pets, { Name = pet.Name, Rarity = pet.Rarity,
+				Tier = pet.Tier, Color = pet.Color, BonusKind = pet.BonusKind,
+				Bonus = pet.Bonus, Equipped = pet.Equipped })
+		end
+	end
+	for _, part in ipairs(state.Parts) do
+		if #parts < 300 then
+			table.insert(parts, { Slot = part.Slot, Name = part.Name,
+				Rarity = part.Rarity, Tier = part.Tier, Power = part.Power,
+				Equipped = state.EquippedParts[part.Slot] == part })
+		end
+	end
+	return {
+		Version = 2, SavedAt = os.time(),
+		Level = clampInt(player:GetAttribute("Level"), 1, 500, 1),
+		XP = clampInt(player:GetAttribute("XP"), 0, 1000000, 0),
+		Gold = clampInt(player:GetAttribute("Gold"), 0, 999999999, 0),
+		HeroId = state.HeroId, Items = items, Pets = pets, Parts = parts,
+		Eggs = state.Eggs, Skills = state.Skills,
+		Training = clampInt(state.Training, 0, 10000, 0),
+		WorldUnlocked = clampInt(state.WorldUnlocked, 1, #Data.Islands, 1),
+		Rebirths = clampInt(state.Rebirths, 0, 1000, 0),
+	}
+end
+
+local function applySave(player, state, raw)
+	local level = clampInt(raw.Level, 1, 500, 1)
+	player:SetAttribute("Level", level)
+	player:SetAttribute("XP", clampInt(raw.XP, 0, 1000000, 0))
+	player:SetAttribute("Gold", clampInt(raw.Gold, 0, 999999999, 100))
+	local hero = Data.HeroById[raw.HeroId]
+	state.HeroId = (hero and hero.UnlockLevel <= level) and hero.Id or "francisco"
+	if type(raw.Items) == "table" then
+		local items = {}
+		for _, rawItem in ipairs(raw.Items) do
+			local item = sanitizeItem(rawItem)
+			if item and #items < 300 then table.insert(items, item) end
+		end
+		if #items > 0 then state.Items = items end
+	end
+	state.Pets = {}
+	if type(raw.Pets) == "table" then
+		local equipped = 0
+		for _, rawPet in ipairs(raw.Pets) do
+			if type(rawPet) == "table" and type(rawPet.Name) == "string" and #state.Pets < 200 then
+				local rarity = Data.RarityByName[rawPet.Rarity] or Data.Rarities[1]
+				local pet = { Name = string.sub(rawPet.Name, 1, 40),
+					Rarity = rarity.Name, Tier = rarity.Tier,
+					Color = type(rawPet.Color) == "table" and rawPet.Color or { 200, 200, 200 },
+					BonusKind = type(rawPet.BonusKind) == "string" and rawPet.BonusKind or "Damage",
+					Bonus = type(rawPet.Bonus) == "number" and rawPet.Bonus or 0,
+					Equipped = false }
+				if rawPet.Equipped and equipped < 3 then
+					pet.Equipped = true
+					equipped = equipped + 1
+				end
+				table.insert(state.Pets, pet)
+			end
+		end
+	end
+	state.Parts, state.EquippedParts = {}, {}
+	if type(raw.Parts) == "table" then
+		for _, rawPart in ipairs(raw.Parts) do
+			if type(rawPart) == "table" and type(rawPart.Slot) == "string" and #state.Parts < 300 then
+				local rarity = Data.RarityByName[rawPart.Rarity] or Data.Rarities[1]
+				local part = { Slot = rawPart.Slot,
+					Name = type(rawPart.Name) == "string" and rawPart.Name or "Peca",
+					Rarity = rarity.Name, Tier = rarity.Tier,
+					Power = clampInt(rawPart.Power, 0, 500, rarity.Tier) }
+				table.insert(state.Parts, part)
+				if rawPart.Equipped then
+					state.EquippedParts[part.Slot] = part
+				end
+			end
+		end
+	end
+	if type(raw.Eggs) == "table" then
+		for i = 1, #Data.Eggs do
+			state.Eggs[i] = clampInt(raw.Eggs[i], 0, 999, 0)
+		end
+	end
+	state.Skills = {}
+	if type(raw.Skills) == "table" then
+		for _, node in ipairs(Data.SkillNodes) do
+			state.Skills[node.Id] = clampInt(raw.Skills[node.Id], 0, node.MaxRank, 0)
+		end
+	end
+	state.Training = clampInt(raw.Training, 0, 10000, 0)
+	state.WorldUnlocked = clampInt(raw.WorldUnlocked, 1, #Data.Islands, 1)
+	state.Rebirths = clampInt(raw.Rebirths, 0, 1000, 0)
+	player:SetAttribute("Forca", state.Training)
+	player:SetAttribute("Mundo", state.WorldUnlocked)
+	player:SetAttribute("Renascer", state.Rebirths)
+	syncLeaderstats(player)
+	recalcStats(player)
+	if player.Character then applyHero(player) end
+	rebuildPets(player)
+	InventoryRemote:FireClient(player, state.Items)
+	v6Sync(player)
+end
+
+local function savePlayer(player, reason)
+	local state = playerState[player]
+	if not state or not state.SaveOk or not saveStore then return false end
+	if state.Saving then
+		state.SaveQueued = true
+		return false
+	end
+	state.Saving = true
+	local success = false
+	repeat
+		state.SaveQueued = false
+		local data = snapshot(player, state)
+		success = false
+		for attempt = 1, 3 do
+			local ok, err = pcall(function()
+				saveStore:UpdateAsync(SAVE_KEY_PREFIX .. player.UserId, function(old)
+					if type(old) == "table" and type(old.SavedAt) == "number"
+						and old.SavedAt > data.SavedAt then
+						return old
+					end
+					return data
+				end)
+			end)
+			if ok then success = true break end
+			warn("[Eudora][Save] Falha ao salvar " .. player.Name .. ": " .. tostring(err))
+			if attempt < 3 then task.wait(attempt * 2) end
+		end
+	until not state.SaveQueued
+	state.Saving = false
+	if success then
+		print("[Eudora][Save] Progresso de " .. player.Name .. " salvo (" .. reason .. ").")
+	end
+	return success
+end
+
+local function loadPlayer(player, state)
+	if not saveStore then
+		state.SaveLoaded, state.SaveOk = true, false
+		return
+	end
+	local data, loaded = nil, false
+	for attempt = 1, 3 do
+		local ok, result = pcall(function()
+			return saveStore:GetAsync(SAVE_KEY_PREFIX .. player.UserId)
+		end)
+		if ok then data, loaded = result, true break end
+		if playerState[player] ~= state then return end
+		if attempt < 3 then task.wait(attempt) end
+	end
+	if playerState[player] ~= state then return end
+	state.SaveLoaded = true
+	if not loaded then
+		state.SaveOk = false
+		warn("[Eudora][Save] Nao carreguei " .. player.Name
+			.. "; esta sessao NAO vai salvar, pra nao apagar o save guardado.")
+		if RunService:IsStudio() then
+			warn("[Eudora][Save] Studio: publique o jogo e ligue Home > Game Settings"
+				.. " > Security > 'Enable Studio Access to API Services'.")
+		end
+		task.delay(3, function()
+			if player.Parent then
+				toast(player, "Aviso: salvamento indisponivel nesta sessao.")
+			end
+		end)
+		return
+	end
+	state.SaveOk = true
+	if type(data) == "table" then
+		applySave(player, state, data)
+		task.delay(2, function()
+			if player.Parent then
+				toast(player, "Progresso carregado! Nivel "
+					.. player:GetAttribute("Level") .. ", Mundo "
+					.. state.WorldUnlocked .. ", Renascer x" .. state.Rebirths)
+			end
+		end)
+	else
+		v6Sync(player)
+	end
+end
+
+Players.PlayerAdded:Connect(function(player)
+	local state = playerState[player]
+	if state then
+		task.spawn(loadPlayer, player, state)
+	end
+	player.CharacterAdded:Connect(function()
+		task.delay(1, function()
+			if player.Parent then
+				rebuildPets(player)
+				v6Sync(player)
+			end
+		end)
+	end)
+end)
+
 Players.PlayerRemoving:Connect(function(player)
+	savePlayer(player, "saiu")
+	clearPetModels(player)
+	petModels[player] = nil
 	playerState[player] = nil
 end)
 
-print("[Eudora] Servidor v4: animacoes, particulas, loja de caixas (tecla B), ondas e portais ativos.")
+task.spawn(function()
+	while true do
+		task.wait(150)
+		for _, player in ipairs(Players:GetPlayers()) do
+			task.spawn(savePlayer, player, "autosave")
+		end
+	end
+end)
+
+game:BindToClose(function()
+	for _, player in ipairs(Players:GetPlayers()) do
+		savePlayer(player, "fechamento")
+	end
+end)

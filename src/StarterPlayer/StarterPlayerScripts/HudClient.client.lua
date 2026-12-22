@@ -18,6 +18,9 @@ local ToastRemote = Remotes:WaitForChild("Toast")
 local UseItemRemote = Remotes:WaitForChild("UseItem")
 local BuyCrateRemote = Remotes:WaitForChild("BuyCrate")
 local CrateResultRemote = Remotes:WaitForChild("CrateResult")
+local V6ActionRemote = Remotes:WaitForChild("V6Action")
+local V6UpdateRemote = Remotes:WaitForChild("V6Update")
+local V6ResultRemote = Remotes:WaitForChild("V6Result")
 local TweenService = game:GetService("TweenService")
 
 local gui = Instance.new("ScreenGui")
@@ -72,7 +75,7 @@ local levelLabel = label(main, "Nivel 1   Ouro 100", UDim2.new(0, 14, 0, 34), UD
 local hpFill, hpLabel = bar(main, 60, Color3.fromRGB(215, 60, 60), "HP")
 local manaFill, manaLabel = bar(main, 88, Color3.fromRGB(70, 130, 255), "Mana")
 local xpFill, xpLabel = bar(main, 116, Color3.fromRGB(150, 90, 255), "XP")
-label(main, "C herois | I inventario | B loja | clique/Q ataca", UDim2.new(0, 14, 0, 146), UDim2.new(1, -20, 0, 18), 13,
+label(main, "C herois | I itens | B loja | T arvore | P pets | K forja", UDim2.new(0, 14, 0, 146), UDim2.new(1, -20, 0, 18), 13,
 	Color3.fromRGB(190, 190, 205))
 
 -- barra de poderes (centro inferior)
@@ -535,3 +538,243 @@ RunService.RenderStepped:Connect(function()
 		toastLabel.Text = ""
 	end
 end)
+
+----------------------------------------------------------------------
+-- v6: paineis Arvore (T), Pets (P) e Forja/Roleta (K) + renascer.
+-- Teclas livres: nao conflitam com Q/E/R/F/G, C, I/Tab nem B.
+----------------------------------------------------------------------
+local v6State = { Pets = {}, Eggs = { 0, 0, 0 }, Parts = {}, EquippedParts = {},
+	Skills = {}, Training = 0, WorldUnlocked = 1, Rebirths = 0, FreeSpinIn = 0 }
+
+local v6Info = label(main, "Mundo 1 | Forca 0 | Renascer x0",
+	UDim2.new(0, 14, 0, 164), UDim2.new(1, -20, 0, 16), 13,
+	Color3.fromRGB(160, 230, 190))
+
+local function v6Panel(name, title)
+	local panel = frame(gui, name, UDim2.new(0.5, -330, 0.5, -270), UDim2.new(0, 660, 0, 540))
+	panel.Visible = false
+	panel.ZIndex = 5
+	label(panel, title, UDim2.new(0, 20, 0, 12), UDim2.new(1, -80, 0, 30), 22)
+	local close = Instance.new("TextButton")
+	close.Position = UDim2.new(1, -52, 0, 10)
+	close.Size = UDim2.new(0, 40, 0, 36)
+	close.BackgroundColor3 = Color3.fromRGB(150, 55, 65)
+	close.BorderSizePixel = 0
+	close.Text = "X"
+	close.TextColor3 = WHITE
+	close.Font = Enum.Font.GothamBold
+	close.TextSize = 18
+	close.Parent = panel
+	close.MouseButton1Click:Connect(function() panel.Visible = false end)
+	local scroll = Instance.new("ScrollingFrame")
+	scroll.Position = UDim2.new(0, 16, 0, 52)
+	scroll.Size = UDim2.new(1, -32, 1, -68)
+	scroll.BackgroundTransparency = 1
+	scroll.BorderSizePixel = 0
+	scroll.ScrollBarThickness = 8
+	scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	scroll.Parent = panel
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 6)
+	layout.Parent = scroll
+	return panel, scroll
+end
+
+local function rowButton(parent, text, color, onClick)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, -12, 0, 46)
+	btn.BackgroundColor3 = DARK
+	btn.BorderSizePixel = 0
+	btn.Text = text
+	btn.TextColor3 = color or WHITE
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 15
+	btn.TextWrapped = true
+	btn.AutoButtonColor = true
+	btn.Parent = parent
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = btn
+	btn.MouseButton1Click:Connect(onClick)
+	return btn
+end
+
+local function clearRows(scroll)
+	for _, child in ipairs(scroll:GetChildren()) do
+		if child:IsA("TextButton") or child:IsA("TextLabel") then
+			child:Destroy()
+		end
+	end
+end
+
+local function rarityColor(name)
+	local rarity = Data.RarityByName[name]
+	if rarity then
+		return Color3.fromRGB(rarity.Color[1], rarity.Color[2], rarity.Color[3])
+	end
+	return WHITE
+end
+
+local treePanel, treeScroll = v6Panel("Arvore", "Arvore de Habilidades (T fecha) - compra com ouro")
+local petsPanel, petsScroll = v6Panel("Pets", "Pets e Ovos (P fecha) - ate 3 equipados")
+local forgePanel, forgeScroll = v6Panel("Forja", "Forja: Roleta e Craft de Pecas (K fecha)")
+
+local rebirthArmed = false
+local function renderV6()
+	v6Info.Text = "Mundo " .. (v6State.WorldUnlocked or 1) .. "/7 | Forca "
+		.. (v6State.Training or 0) .. " | Renascer x" .. (v6State.Rebirths or 0)
+
+	-- Arvore + renascer
+	clearRows(treeScroll)
+	for _, node in ipairs(Data.SkillNodes) do
+		local rank = v6State.Skills[node.Id] or 0
+		local cost = node.BaseCost * (rank + 1)
+		local text = node.Name .. "  [" .. rank .. "/" .. node.MaxRank .. "]  "
+			.. node.Desc .. (rank >= node.MaxRank and "  (MAX)"
+				or ("  -  " .. cost .. " ouro"))
+		if node.Requires and (v6State.Skills[node.Requires] or 0) < 1 then
+			text = text .. "  (trancado: compre o no anterior)"
+		end
+		rowButton(treeScroll, text, nil, function()
+			V6ActionRemote:FireServer("buySkill", node.Id)
+		end)
+	end
+	local rebirthText = rebirthArmed
+		and "CONFIRMAR RENASCER? Zera nivel/ouro/itens/arvore/treino/mundos. PETS FICAM. Clique de novo!"
+		or ("RENASCER (x" .. (v6State.Rebirths or 0) .. "): zera tudo, mantem os pets, +50% dano/ouro pra sempre. Precisa nivel 25 ou Mundo 3.")
+	rowButton(treeScroll, rebirthText, Color3.fromRGB(255, 220, 130), function()
+		if rebirthArmed then
+			rebirthArmed = false
+			V6ActionRemote:FireServer("rebirth")
+			treePanel.Visible = false
+		else
+			rebirthArmed = true
+			renderV6()
+		end
+	end)
+
+	-- Pets e ovos
+	clearRows(petsScroll)
+	for i, egg in ipairs(Data.Eggs) do
+		local count = v6State.Eggs[i] or 0
+		rowButton(petsScroll, egg.Name .. " - " .. egg.Price .. " ouro (voce tem "
+			.. count .. ")  [clique: comprar]", Color3.fromRGB(255, 230, 170), function()
+			V6ActionRemote:FireServer("buyEgg", i)
+		end)
+		if count > 0 then
+			rowButton(petsScroll, "CHOCAR " .. egg.Name .. " (" .. count .. " guardado)",
+				Color3.fromRGB(160, 255, 190), function()
+					V6ActionRemote:FireServer("hatch", i)
+				end)
+		end
+	end
+	if #v6State.Pets == 0 then
+		local l = label(petsScroll, "Nenhum pet ainda. Compre um ovo e choque!",
+			UDim2.new(0, 4, 0, 0), UDim2.new(1, -12, 0, 30), 15)
+		l.LayoutOrder = 99
+	end
+	for i, pet in ipairs(v6State.Pets) do
+		rowButton(petsScroll, (pet.Equipped and "[EQUIPADO] " or "") .. pet.Name
+			.. " " .. pet.Rarity .. "  (+" .. pet.Bonus .. " " .. pet.BonusKind
+			.. ")  [clique: equipar/desequipar]", rarityColor(pet.Rarity), function()
+				V6ActionRemote:FireServer("togglePet", i)
+			end)
+	end
+
+	-- Forja: roleta + pecas + craft
+	clearRows(forgeScroll)
+	local spinText = (v6State.FreeSpinIn or 0) <= 0
+		and "GIRAR ROLETA GRATIS! (peca de arma aleatoria)"
+		or ("Girar roleta: 300 ouro (gratis em " .. math.ceil(v6State.FreeSpinIn) .. "s)")
+	rowButton(forgeScroll, spinText, Color3.fromRGB(255, 220, 130), function()
+		V6ActionRemote:FireServer("spin")
+	end)
+	local equippedText = "Equipadas: "
+	for _, slotDef in ipairs(Data.PartSlots) do
+		local part = v6State.EquippedParts[slotDef.Slot]
+		equippedText = equippedText .. slotDef.Slot .. "="
+			.. (part and (part.Rarity .. " +" .. part.Power) or "nada") .. "  "
+	end
+	local eqLabel = label(forgeScroll, equippedText, UDim2.new(0, 4, 0, 0),
+		UDim2.new(1, -12, 0, 30), 14, Color3.fromRGB(190, 220, 255))
+	eqLabel.TextWrapped = true
+	for i, part in ipairs(v6State.Parts) do
+		rowButton(forgeScroll, part.Name .. " " .. part.Rarity .. " (" .. part.Slot
+			.. ", +" .. part.Power .. " dano)  [clique: equipar | craft: botao abaixo]",
+			rarityColor(part.Rarity), function()
+				V6ActionRemote:FireServer("equipPart", i)
+			end)
+		rowButton(forgeScroll, "Craft: fundir 3x " .. part.Slot .. " " .. part.Rarity
+			.. " -> raridade acima", Color3.fromRGB(200, 200, 220), function()
+				V6ActionRemote:FireServer("combine", i)
+			end)
+	end
+end
+
+V6UpdateRemote.OnClientEvent:Connect(function(data)
+	if type(data) == "table" then
+		v6State = data
+		renderV6()
+	end
+end)
+
+-- Revelacao com animacao de roleta (gira os nomes e para no premio)
+local spinLabel = label(gui, "", UDim2.new(0.5, -300, 0.32, 0), UDim2.new(0, 600, 0, 54), 30,
+	Color3.fromRGB(255, 235, 170))
+spinLabel.TextXAlignment = Enum.TextXAlignment.Center
+spinLabel.TextStrokeTransparency = 0.3
+V6ResultRemote.OnClientEvent:Connect(function(kind, prize)
+	if type(prize) ~= "table" then return end
+	task.spawn(function()
+		for i = 1, 14 do
+			local fake = Data.Rarities[math.random(1, #Data.Rarities)]
+			spinLabel.Text = (kind == "pet" and "Chocando... " or "Roleta... ") .. fake.Name
+			spinLabel.TextColor3 = rarityColor(fake.Name)
+			task.wait(0.07 + i * 0.012)
+		end
+		spinLabel.Text = prize.Name .. " " .. prize.Rarity .. "!"
+		spinLabel.TextColor3 = rarityColor(prize.Rarity)
+		task.wait(2.4)
+		spinLabel.Text = ""
+	end)
+end)
+
+local function v6Button(text, x, panel)
+	local btn = Instance.new("TextButton")
+	btn.Position = UDim2.new(1, x, 0, 68)
+	btn.Size = UDim2.new(0, 110, 0, 44)
+	btn.BackgroundColor3 = PANEL
+	btn.BorderSizePixel = 0
+	btn.Text = text
+	btn.TextColor3 = WHITE
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 15
+	btn.Parent = gui
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = btn
+	btn.MouseButton1Click:Connect(function()
+		panel.Visible = not panel.Visible
+		if panel.Visible then renderV6() end
+	end)
+end
+v6Button("Arvore (T)", -126, treePanel)
+v6Button("Pets (P)", -246, petsPanel)
+v6Button("Forja (K)", -366, forgePanel)
+
+UserInputService.InputBegan:Connect(function(input, processed)
+	if UserInputService:GetFocusedTextBox() then return end
+	if input.KeyCode == Enum.KeyCode.T then
+		treePanel.Visible = not treePanel.Visible
+	elseif input.KeyCode == Enum.KeyCode.P then
+		petsPanel.Visible = not petsPanel.Visible
+	elseif input.KeyCode == Enum.KeyCode.K then
+		forgePanel.Visible = not forgePanel.Visible
+	else
+		return
+	end
+	renderV6()
+end)
+
+renderV6()

@@ -168,4 +168,61 @@ function EudoraData.XPForLevel(level)
 	return 40 + level * 35
 end
 
+----------------------------------------------------------------------
+-- v6: mundos em caminho reto (ordem de desbloqueio), ovos/pets,
+-- pecas de arma (roleta/craft), arvore de habilidades e renascer.
+----------------------------------------------------------------------
+-- Os 3 primeiros mundos sao as ilhas que ja existiam; os 4 novos
+-- seguem o mesmo formato (centro a cada 600 studs no eixo X).
+table.insert(EudoraData.Islands, { Id = "floresta", Name = "Floresta Encantada", Center = { 2400, 4, 0 }, MonsterColor = rgb(70, 190, 110), MonsterName = "Espirito da Mata", BaseHP = 240, BaseDamage = 19, XP = 125, Gold = 82, MiniBossName = "Ent Anciao", BossName = "Guardiao Primordial da Mata" })
+table.insert(EudoraData.Islands, { Id = "deserto", Name = "Deserto das Ruinas", Center = { 3000, 4, 0 }, MonsterColor = rgb(235, 195, 110), MonsterName = "Escorpiao de Areia", BaseHP = 320, BaseDamage = 24, XP = 170, Gold = 115, MiniBossName = "Mumia do Templo", BossName = "Farao Eterno" })
+table.insert(EudoraData.Islands, { Id = "cristal", Name = "Caverna de Cristal", Center = { 3600, 4, 0 }, MonsterColor = rgb(120, 230, 255), MonsterName = "Golem de Cristal", BaseHP = 430, BaseDamage = 30, XP = 230, Gold = 160, MiniBossName = "Aranha Prisma", BossName = "Dragao Prisma" })
+table.insert(EudoraData.Islands, { Id = "cemiterio", Name = "Cemiterio Antigo", Center = { 4200, 4, 0 }, MonsterColor = rgb(180, 185, 200), MonsterName = "Cavaleiro Morto", BaseHP = 580, BaseDamage = 38, XP = 320, Gold = 230, MiniBossName = "Necromante Caido", BossName = "Ceifador Ancestral" })
+
+-- Ovos: preco em ouro e pesos de raridade do pet (1=Comum..8=Ancestral)
+EudoraData.Eggs = {
+	{ Name = "Ovo da Vila", Price = 500, Weights = { 55, 28, 12, 4, 0.8, 0.18, 0.018, 0.002 } },
+	{ Name = "Ovo das Ilhas", Price = 3000, Weights = { 15, 35, 30, 14, 4.5, 1.2, 0.27, 0.03 } },
+	{ Name = "Ovo Ancestral", Price = 15000, Weights = { 0, 5, 20, 32, 25, 13, 4.4, 0.6 } },
+}
+
+-- Pets originais: bonus base por raridade (multiplica pelo tier)
+EudoraData.PetTypes = {
+	{ Name = "Slime", Color = rgb(90, 220, 130), BonusKind = "Gold", BonusPerTier = 3 },
+	{ Name = "Fadinha", Color = rgb(255, 170, 220), BonusKind = "XP", BonusPerTier = 3 },
+	{ Name = "Mini Dragao", Color = rgb(255, 120, 70), BonusKind = "Damage", BonusPerTier = 4 },
+	{ Name = "Goleminho", Color = rgb(160, 160, 175), BonusKind = "Health", BonusPerTier = 12 },
+	{ Name = "Fenix Filhote", Color = rgb(255, 190, 60), BonusKind = "Damage", BonusPerTier = 4 },
+	{ Name = "Lobo Espectral", Color = rgb(150, 200, 255), BonusKind = "Speed", BonusPerTier = 0.4 },
+	{ Name = "Coruja Arcana", Color = rgb(170, 110, 255), BonusKind = "Mana", BonusPerTier = 10 },
+	{ Name = "Tartaruga de Cristal", Color = rgb(110, 235, 230), BonusKind = "Gold", BonusPerTier = 3 },
+}
+
+-- Pecas de arma da roleta/craft (tema fantasia)
+EudoraData.PartSlots = {
+	{ Slot = "Lamina", Names = { "Lamina", "Cristal de Cajado", "Corda de Violao", "Cabeca de Machado" } },
+	{ Slot = "Cabo", Names = { "Cabo", "Haste", "Braco do Violao" } },
+	{ Slot = "Guarda", Names = { "Guarda", "Foco Arcano", "Ponteira" } },
+	{ Slot = "Runa", Names = { "Runa", "Municao Arcana", "Pedra de Afiar" } },
+}
+
+-- Arvore de habilidades: compra com ouro, ranks, pre-requisito opcional
+EudoraData.SkillNodes = {
+	{ Id = "dano1", Name = "Forca do Heroi", Desc = "+10% dano por rank", MaxRank = 5, BaseCost = 300, Kind = "DamagePct", PerRank = 10 },
+	{ Id = "vida1", Name = "Coracao de Pedra", Desc = "+40 HP por rank", MaxRank = 5, BaseCost = 300, Kind = "Health", PerRank = 40 },
+	{ Id = "ouro1", Name = "Olho de Mercador", Desc = "+10% ouro por rank", MaxRank = 5, BaseCost = 400, Kind = "GoldPct", PerRank = 10 },
+	{ Id = "xp1", Name = "Mente Aberta", Desc = "+10% XP por rank", MaxRank = 5, BaseCost = 400, Kind = "XPPct", PerRank = 10 },
+	{ Id = "crit1", Name = "Golpe Certeiro", Desc = "+3% critico por rank", MaxRank = 5, BaseCost = 600, Kind = "CritPct", PerRank = 3, Requires = "dano1" },
+	{ Id = "mana1", Name = "Fonte Interior", Desc = "+25 mana por rank", MaxRank = 5, BaseCost = 350, Kind = "Mana", PerRank = 25 },
+	{ Id = "vel1", Name = "Pes Leves", Desc = "+1 velocidade por rank", MaxRank = 3, BaseCost = 500, Kind = "Speed", PerRank = 1, Requires = "vida1" },
+	{ Id = "cd1", Name = "Reflexos", Desc = "-5% recarga por rank", MaxRank = 4, BaseCost = 700, Kind = "CooldownPct", PerRank = 5, Requires = "crit1" },
+	{ Id = "dano2", Name = "Furia Ancestral", Desc = "+20% dano por rank", MaxRank = 3, BaseCost = 3000, Kind = "DamagePct", PerRank = 20, Requires = "cd1" },
+}
+
+EudoraData.Rebirth = {
+	RequiredLevel = 25, -- OU ter desbloqueado o 3o mundo (Ilha Sombria)
+	RequiredWorld = 3,
+	BonusPerRebirth = 0.5, -- +50% dano e ouro por renascimento
+}
+
 return EudoraData
