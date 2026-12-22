@@ -30,8 +30,9 @@ local v6Mult = function(player, kind) return 1 end
 local v6StatBonus = function(player) return { Damage=0, Defense=0, Health=0, Mana=0, Speed=0 } end
 local v6CritBonus = function(player) return 0 end
 local v6CooldownMult = function(player) return 1 end
-local v6OnBossKill = function(player, islandId) end
+local v6OnBossKill = function(player, islandId) return false end
 local v6Sync = function(player) end
+local v6SavePlayer = function(player, reason) end -- ligado no bloco de salvamento
 
 local FOUNTAIN = Vector3.new(0, 4, 16)
 local VILLAGE_FIELD = Vector3.new(0, 4, -95)
@@ -42,7 +43,10 @@ local recalcStats -- definido abaixo (stats dos equipamentos)
 local islandState = {} -- [islandId] = { Kills=0, Phase="monsters"|"miniboss"|"boss"|"done" }
 
 for _, island in ipairs(Data.Islands) do
-	islandState[island.Id] = { Kills = 0, Phase = "monsters" }
+	-- Phase: "monsters" | "miniboss" | "boss" | "done" (v6.7: chefao
+	-- morto, portal do fim aberto e respawn pausado por um tempo)
+	islandState[island.Id] = { Kills = 0, Phase = "monsters",
+		PortalOpenUntil = 0, GateOpen = false }
 end
 
 local function colorOf(rgb)
@@ -1239,6 +1243,126 @@ local function playersInIsland(island)
 	return present
 end
 
+----------------------------------------------------------------------
+-- v6.7: portal no fim do caminho (portao do chefao).
+-- Antes o portao era so decoracao: matar o chefao resetava a fase
+-- na hora, spawnava 5 monstros e o unico caminho era voltar pra
+-- vila. Agora a barreira some, o portal acende e leva DIRETO pro
+-- proximo mundo. Quem ja desbloqueou o proximo mundo (save) ja
+-- encontra o portal aberto; quem nao desbloqueou recebe o aviso
+-- ao chegar perto (checagem por jogador, no servidor).
+----------------------------------------------------------------------
+local PORTAL_OPEN_SECONDS = 90
+
+local function islandIndex(island)
+	for i, other in ipairs(Data.Islands) do
+		if other.Id == island.Id then
+			return i
+		end
+	end
+	return 1
+end
+
+local function nextIslandOf(island)
+	return Data.Islands[islandIndex(island) + 1]
+end
+
+local function nextWorldName(island)
+	local nxt = nextIslandOf(island)
+	return nxt and nxt.Name or "Vila do Paulo"
+end
+
+-- o jogador ja pode passar pelo portal do fim deste mundo?
+local function playerCanUseEndPortal(player, island)
+	local idx = islandIndex(island)
+	if idx >= #Data.Islands then
+		-- ultimo mundo: portal pra vila abre ao derrotar o chefao
+		return islandState[island.Id].Phase == "done"
+	end
+	local state = playerState[player]
+	return state ~= nil and (state.WorldUnlocked or 1) > idx
+end
+
+local gateParts = {} -- [idx] = { Barrier, Portal, SignLabel, Light, Emitter }
+local function findGateParts()
+	for _, obj in ipairs(Workspace:GetDescendants()) do
+		local idx = tonumber(string.match(obj.Name, "^BarreiraPortao(%d+)$"))
+		if idx and obj:IsA("BasePart") then
+			gateParts[idx] = gateParts[idx] or {}
+			gateParts[idx].Barrier = obj
+		end
+		idx = tonumber(string.match(obj.Name, "^PortalFim(%d+)$"))
+		if idx and obj:IsA("BasePart") then
+			gateParts[idx] = gateParts[idx] or {}
+			gateParts[idx].Portal = obj
+			gateParts[idx].Light = obj:FindFirstChildOfClass("PointLight")
+			gateParts[idx].Emitter = obj:FindFirstChildOfClass("ParticleEmitter")
+		end
+		idx = tonumber(string.match(obj.Name, "^PlacaPortalFim(%d+)$"))
+		if idx then
+			local gui = obj:FindFirstChildOfClass("BillboardGui")
+			local label = gui and gui:FindFirstChildOfClass("TextLabel")
+			if label then
+				gateParts[idx] = gateParts[idx] or {}
+				gateParts[idx].SignLabel = label
+			end
+		end
+	end
+end
+findGateParts()
+
+local function setGateVisual(island, open)
+	local idx = islandIndex(island)
+	local state = islandState[island.Id]
+	state.GateOpen = open
+	local gate = gateParts[idx]
+	if not gate then return end
+	if gate.Barrier then
+		gate.Barrier.CanCollide = not open
+		TweenService:Create(gate.Barrier,
+			TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Transparency = open and 1 or 0.12 }):Play()
+	end
+	if gate.Portal then
+		TweenService:Create(gate.Portal,
+			TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Transparency = open and 0.25 or 1 }):Play()
+	end
+	if gate.Light then gate.Light.Enabled = open end
+	if gate.Emitter then gate.Emitter.Enabled = open end
+	if gate.SignLabel then
+		if open then
+			gate.SignLabel.Text = "→ " .. nextWorldName(island) .. " (aberto!)"
+			gate.SignLabel.TextColor3 = Color3.fromRGB(140, 255, 170)
+		else
+			gate.SignLabel.Text = "Derrote o chefao para abrir o portal!"
+			gate.SignLabel.TextColor3 = Color3.fromRGB(255, 205, 140)
+		end
+	end
+end
+
+-- visual do portao: aberto se o chefao acabou de morrer (fase done)
+-- ou se alguem presente ja desbloqueou o proximo mundo no save
+local function refreshGateVisual(island)
+	local state = islandState[island.Id]
+	local open = state.Phase == "done"
+	if not open then
+		for _, player in ipairs(playersInIsland(island)) do
+			if playerCanUseEndPortal(player, island) then
+				open = true
+				break
+			end
+		end
+	end
+	if open ~= state.GateOpen then
+		setGateVisual(island, open)
+	end
+end
+
+for _, island in ipairs(Data.Islands) do
+	setGateVisual(island, false) -- comeca fechado; o vigia abre se preciso
+end
+
 -- v6.3: progresso do mundo vai pro cliente em atributos (o painel de
 -- objetivo mostra "Monstros: 3/8" e a seta aponta pro alvo certo)
 local function syncObjective(player, island)
@@ -1246,7 +1370,11 @@ local function syncObjective(player, island)
 	if not state then return end
 	local target = Vector3.new(island.Center[1], 4, -56)
 	local name = island.BossName
-	if state.Phase == "miniboss" then
+	if state.Phase == "done" then
+		-- v6.7: chefao morto -> objetivo e o portal aberto no fim
+		target = Vector3.new(island.Center[1], 4, -64)
+		name = nextWorldName(island)
+	elseif state.Phase == "miniboss" then
 		name = island.MiniBossName
 		local model = state.MinibossModel
 		local root = model and model:FindFirstChild("HumanoidRootPart")
@@ -1285,6 +1413,10 @@ onIslandKill = function(islandId, kind, killer)
 		end
 		return
 	end
+	if state.Phase == "done" then
+		-- v6.7: portal aberto, mundo em pausa: nada respawna aqui
+		return
+	end
 	if kind == "monster" and state.Phase == "monsters" then
 		state.Kills = state.Kills + 1
 		if state.Kills >= KILLS_FOR_MINIBOSS then
@@ -1303,34 +1435,56 @@ onIslandKill = function(islandId, kind, killer)
 					.. " pro mini-chefe " .. island.MiniBossName)
 			end
 		end
-	elseif kind == "miniboss" then
+	elseif kind == "miniboss" and state.Phase == "miniboss" then
 		state.MinibossModel = nil
 		state.Phase = "boss"
 		state.BossModel = spawnIslandMonster(island, "boss")
 		for _, player in ipairs(playersInIsland(island)) do
 			toast(player, "CHEFÃO no fim do caminho: " .. island.BossName
-				.. "! Derrote ele pra desbloquear o proximo mundo!")
+				.. "! Derrote ele pra abrir o portal pro proximo mundo!")
 		end
-	elseif kind == "boss" then
+	elseif kind == "boss" and state.Phase == "boss" then
 		state.BossModel = nil
+		-- v6.7: NAO reseta a fase na hora (era isso que fazia os
+		-- monstros respawnarem e o portal nunca abrir). O mundo fica
+		-- "done": portal do fim aberto e respawn pausado por
+		-- PORTAL_OPEN_SECONDS ou ate todo mundo sair do mundo.
+		state.Phase = "done"
+		state.Kills = 0
+		state.PortalOpenUntil = os.clock() + PORTAL_OPEN_SECONDS
+		-- limpa os monstros que sobraram no caminho (sem drop/XP)
+		for model, info in pairs(monsters) do
+			if info.IslandId == islandId then
+				monsters[model] = nil
+				model:Destroy()
+			end
+		end
+		setGateVisual(island, true)
+		local gatePos = Vector3.new(island.Center[1], 8, -63)
+		particleBurst(gatePos, Color3.fromRGB(140, 255, 190), 90, 18, 0.7, 1.2, 3)
+		shockwaveRing(gatePos, 14, Color3.fromRGB(140, 255, 190))
 		-- desbloqueia pra TODOS que estao no mundo (nao so quem deu o
 		-- ultimo golpe) e pro matador, mesmo se ele tiver saido
 		local rewarded = {}
+		local function reward(player)
+			local newly = v6OnBossKill(player, islandId)
+			-- respiro pra ver o portal abrir e pegar o drop do chefao
+			-- antes de a proximidade teleportar
+			local ps = playerState[player]
+			if ps then
+				ps.PortalDebounce = math.max(ps.PortalDebounce or 0,
+					os.clock() + 2.5)
+			end
+			toast(player, "PORTAL ABERTO! Entre no portal no fim do caminho → "
+				.. nextWorldName(island)
+				.. (newly and "  (+1 Ovo das Ilhas, tecla P)" or ""))
+		end
 		for _, player in ipairs(playersInIsland(island)) do
 			rewarded[player] = true
-			v6OnBossKill(player, islandId)
-			toast(player, island.Name .. " limpa! Proximo mundo "
-				.. "desbloqueado no portal da vila.")
+			reward(player)
 		end
 		if killer and not rewarded[killer] then
-			v6OnBossKill(killer, islandId)
-			toast(killer, island.Name .. " limpa! Proximo mundo "
-				.. "desbloqueado no portal da vila.")
-		end
-		state.Phase = "monsters"
-		state.Kills = 0
-		for _ = 1, 5 do
-			spawnIslandMonster(island, "monster")
+			reward(killer)
 		end
 	end
 	syncObjectivePresent(island)
@@ -1365,7 +1519,19 @@ task.spawn(function()
 					alive[info.Kind] = alive[info.Kind] + 1
 				end
 			end
-			if state.Phase == "miniboss" and alive.miniboss == 0 then
+			if state.Phase == "done" then
+				-- v6.7: portal aberto e respawn pausado. So volta a
+				-- spawnar quando o tempo acaba ou todo mundo sai do
+				-- mundo (ai o farm recomeca do zero).
+				if os.clock() >= (state.PortalOpenUntil or 0)
+					or #playersInIsland(island) == 0 then
+					state.Phase = "monsters"
+					state.Kills = 0
+					for _ = 1, 5 do
+						spawnIslandMonster(island, "monster")
+					end
+				end
+			elseif state.Phase == "miniboss" and alive.miniboss == 0 then
 				state.MinibossModel = spawnIslandMonster(island, "miniboss")
 			elseif state.Phase == "boss" and alive.boss == 0 then
 				state.BossModel = spawnIslandMonster(island, "boss")
@@ -1374,6 +1540,7 @@ task.spawn(function()
 					spawnIslandMonster(island, "monster")
 				end
 			end
+			refreshGateVisual(island)
 			syncObjectivePresent(island)
 		end
 	end
@@ -1447,6 +1614,39 @@ task.spawn(function()
 			local root = player.Character
 				and player.Character:FindFirstChild("HumanoidRootPart")
 			if state and root and os.clock() >= (state.PortalDebounce or 0) then
+				-- v6.7: portal no fim do caminho de cada mundo. Chegou
+				-- perto do portao do chefao: se ja desbloqueou o
+				-- proximo mundo, teleporta DIRETO pra la; se nao,
+				-- avisa que precisa derrotar o chefao.
+				local usedEndPortal = false
+				for _, island in ipairs(Data.Islands) do
+					local gatePos = Vector3.new(island.Center[1], 4, -64)
+					local flatGate = Vector3.new(root.Position.X - gatePos.X, 0,
+						root.Position.Z - gatePos.Z)
+					if flatGate.Magnitude <= 6.5 then
+						usedEndPortal = true
+						if playerCanUseEndPortal(player, island) then
+							local nxt = nextIslandOf(island)
+							local dest = nxt
+								and Vector3.new(nxt.Center[1], 8, 46) or FOUNTAIN
+							state.PortalDebounce = os.clock() + 3
+							root.CFrame = CFrame.new(dest)
+							particleBurst(dest + Vector3.new(0, 2, 0),
+								Color3.fromRGB(140, 255, 190), 40, 13, 0.6, 0.9, 2)
+							toast(player, nxt
+								and ("Mundo " .. islandIndex(nxt) .. ": " .. nxt.Name
+									.. " - siga o caminho e derrote o chefao no fim!")
+								or "Vila do Paulo")
+						else
+							state.PortalDebounce = os.clock() + 4
+							toast(player, "Portal fechado! Derrote o chefao "
+								.. island.BossName .. " no fim do caminho de "
+								.. island.Name .. " para abrir.")
+						end
+						break
+					end
+				end
+				if not usedEndPortal then
 				for name, pos in pairs(PORTAL_POS) do
 					local flat = Vector3.new(root.Position.X - pos.X, 0,
 						root.Position.Z - pos.Z)
@@ -1470,6 +1670,7 @@ task.spawn(function()
 						end
 						break
 					end
+				end
 				end
 			end
 		end
@@ -2000,17 +2201,21 @@ end
 
 v6OnBossKill = function(player, islandId)
 	local state = playerState[player]
-	if not state then return end
+	if not state then return false end
 	for i, island in ipairs(Data.Islands) do
-		if island.Id == islandId and i >= (state.WorldUnlocked or 1) and i < #Data.Islands then
+		if island.Id == islandId and i < #Data.Islands
+			and (state.WorldUnlocked or 1) <= i then
 			state.WorldUnlocked = i + 1
 			player:SetAttribute("Mundo", state.WorldUnlocked)
 			state.Eggs[2] = (state.Eggs[2] or 0) + 1
-			toast(player, "Novo mundo desbloqueado: " .. Data.Islands[i + 1].Name
-				.. "! Use o portal na vila. Bonus: +1 Ovo das Ilhas (tecla P)")
 			v6Sync(player)
+			-- v6.7: salva NA HORA (antes so no ciclo de 2,5 min/sair;
+			-- fechar o Studio logo apos o chefao perdia o desbloqueio)
+			task.spawn(v6SavePlayer, player, "chefao derrotado")
+			return true
 		end
 	end
+	return false
 end
 
 local function publicState(player)
@@ -2182,7 +2387,8 @@ task.spawn(function()
 					hasEvent = true
 				end
 			end
-			if #present > 0 and not hasEvent and math.random() < 0.4 then
+			if #present > 0 and not hasEvent and math.random() < 0.4
+				and islandState[island.Id].Phase ~= "done" then
 				spawnIslandMonster(island, "event")
 				for _, player in ipairs(present) do
 					toast(player, "EVENTO: " .. island.MiniBossName
@@ -2740,6 +2946,8 @@ local function savePlayer(player, reason)
 	end
 	return success
 end
+
+v6SavePlayer = savePlayer -- v6.7: desbloqueio de mundo salva na hora
 
 local function loadPlayer(player, state)
 	if not saveStore then

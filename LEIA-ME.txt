@@ -1,5 +1,33 @@
-EUDORA NO ROBLOX - v6.6 (objetivo compacto, cercas baixas, luz de fim de tarde)
+EUDORA NO ROBLOX - v6.7 (portal do chefao abre de verdade)
 ==============================
+
+O QUE MUDOU NA V6.7
+--------------------------------------------
+- PORTAL NO FIM DO CAMINHO ABRE: antes o portao do chefao era so
+  decoracao - matar o chefao resetava o mundo na hora, os monstros
+  respawnavam e o portal do outro lado nunca abria. Agora, ao
+  derrotar o chefao: a barreira de pedra do portao some, o portal
+  acende girando na cor do proximo mundo (luz + particulas), a
+  placa troca pra "-> proximo mundo (aberto!)", aparece o aviso
+  "PORTAL ABERTO! Entre no portal no fim do caminho" e o objetivo
+  no topo aponta pro portal. Chegar perto dele teleporta DIRETO
+  pro inicio do proximo mundo (nao precisa voltar pra vila - mas
+  o portal da vila continua funcionando igual). No ultimo mundo
+  (Cemiterio Antigo) o portal leva de volta pra Vila do Paulo.
+- RESPAWN PAUSADO: enquanto o portal esta aberto os monstros NAO
+  respawnam (os que sobraram no caminho somem). O mundo so volta
+  a spawnar depois de 90 segundos ou quando todo mundo sai dele,
+  pra farmar de novo.
+- PORTAL FECHADO AVISA: antes de derrotar o chefao, a placa diz
+  "Derrote o chefao para abrir o portal!" e chegar perto do
+  portao mostra o aviso com o nome do chefao.
+- DESBLOQUEIO SALVA NA HORA: o proximo mundo desbloqueado agora
+  salva no DataStore imediatamente ao matar o chefao (antes so
+  salvava a cada 2,5 minutos ou ao sair). Quem ja tinha
+  desbloqueado o proximo mundo em outra sessao ja encontra o
+  portal do fim aberto ao entrar no mundo.
+- Vale pra todo mundo que estiver no mundo quando o chefao morre,
+  nao so pra quem deu o ultimo golpe.
 
 O QUE MUDOU NA V6.6
 --------------------------------------------

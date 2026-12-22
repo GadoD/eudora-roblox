@@ -404,7 +404,8 @@ def paredes_mundo(cx, tema):
                           "neon", shape="ball", collide=False, children=filhos))
     return Item("Model", "CercasMundo", [], g)
 
-def island(cx, ground, accent, name, portal_color, deco, tema="gelo"):
+def island(cx, ground, accent, name, portal_color, deco, tema="gelo",
+           idx=1, next_name="Vila do Paulo", next_color=(255, 220, 140)):
     items = [
         part("Plataforma", (134, 4, 150), (cx, 0, 0), ground, "smooth"),
         part("Borda", (140, 3, 156), (cx, -2.8, 0), accent, "slate"),
@@ -422,6 +423,23 @@ def island(cx, ground, accent, name, portal_color, deco, tema="gelo"):
                           portal_color, "neon", shape="ball", collide=False,
                           children=[luz(portal_color, 1.3, 28)]))
     items.append(caixa("ArcoPortao", (20, 2.6, 3.6), (cx, 17.6, -64), (92, 86, 112), "slate"))
+    # v6.7: portal de verdade no fim do caminho. Comeca FECHADO:
+    # barreira de pedra tapando o portao + disco do portal invisivel.
+    # Ao derrotar o chefao, o servidor some com a barreira (fade),
+    # acende o disco giratorio na cor do proximo mundo (luz +
+    # particulas) e troca a placa pra "-> proximo mundo (aberto!)".
+    # Nomes com o indice do mundo pro servidor achar cada um.
+    items.append(caixa(f"BarreiraPortao{idx}", (13.5, 14, 1.2), (cx, 9, -64),
+                       (52, 48, 66), "slate", transparency=0.12))
+    items.append(part(f"PortalFim{idx}", (0.6, 12.5, 12.5), (cx, 8.2, -64.8),
+                      next_color, "neon", shape="cylinder", ry=math.pi / 2,
+                      collide=False, transparency=1,
+                      children=[luz(next_color, 1.8, 34), particulas(26)]))
+    items.append(part(f"PlacaPortalFim{idx}", (0.2, 0.2, 0.2), (cx, 15.4, -62.4),
+                      (255, 255, 255), "smooth", collide=False, transparency=1,
+                      cast_shadow=False,
+                      children=[sign("Derrote o chefao para abrir o portal!",
+                                     (255, 205, 140), (16, 2.8), (0, 0, 0))]))
     items.append(part("PlacaPortao", (2, 9, 2), (cx + 7.6, 6.5, -58), (110, 78, 48), "wood",
                       children=[sign("Chefao no fim do caminho!", (255, 220, 150),
                                      (11, 2.6), (0, 2.4, 0))]))
@@ -818,13 +836,13 @@ def build_workspace():
                       children=[sign("Portais das Ilhas", (255, 240, 190), (10, 2.4), (0, 2.2, 0))]))
     build_vila_extra(items)
     # ilhas
-    items.append(island(600, (168, 205, 228), (105, 175, 220), "Ilha do Gelo", (120, 210, 255), (140, 200, 232), "gelo"))
-    items.append(island(1200, (74, 62, 60), (235, 110, 45), "Ilha do Vulcao", (255, 120, 50), (120, 80, 70), "vulcao"))
-    items.append(island(1800, (62, 52, 92), (140, 95, 220), "Ilha Sombria", (160, 100, 255), (90, 70, 130), "sombria"))
-    items.append(island(2400, (70, 140, 80), (60, 190, 110), "Floresta Encantada", (80, 220, 130), (50, 130, 75), "floresta"))
-    items.append(island(3000, (205, 175, 122), (198, 158, 88), "Deserto das Ruinas", (245, 205, 110), (182, 146, 95), "deserto"))
-    items.append(island(3600, (70, 95, 130), (110, 220, 245), "Caverna de Cristal", (110, 235, 255), (90, 170, 210), "cristal"))
-    items.append(island(4200, (88, 92, 105), (160, 165, 185), "Cemiterio Antigo", (200, 205, 225), (110, 115, 135), "cemiterio"))
+    items.append(island(600, (168, 205, 228), (105, 175, 220), "Ilha do Gelo", (120, 210, 255), (140, 200, 232), "gelo", idx=1, next_name="Ilha do Vulcao", next_color=(255, 120, 50)))
+    items.append(island(1200, (74, 62, 60), (235, 110, 45), "Ilha do Vulcao", (255, 120, 50), (120, 80, 70), "vulcao", idx=2, next_name="Ilha Sombria", next_color=(160, 100, 255)))
+    items.append(island(1800, (62, 52, 92), (140, 95, 220), "Ilha Sombria", (160, 100, 255), (90, 70, 130), "sombria", idx=3, next_name="Floresta Encantada", next_color=(80, 220, 130)))
+    items.append(island(2400, (70, 140, 80), (60, 190, 110), "Floresta Encantada", (80, 220, 130), (50, 130, 75), "floresta", idx=4, next_name="Deserto das Ruinas", next_color=(245, 205, 110)))
+    items.append(island(3000, (205, 175, 122), (198, 158, 88), "Deserto das Ruinas", (245, 205, 110), (182, 146, 95), "deserto", idx=5, next_name="Caverna de Cristal", next_color=(110, 235, 255)))
+    items.append(island(3600, (70, 95, 130), (110, 220, 245), "Caverna de Cristal", (110, 235, 255), (90, 170, 210), "cristal", idx=6, next_name="Cemiterio Antigo", next_color=(200, 205, 225)))
+    items.append(island(4200, (88, 92, 105), (160, 165, 185), "Cemiterio Antigo", (200, 205, 225), (110, 115, 135), "cemiterio", idx=7, next_name="Vila do Paulo", next_color=(255, 220, 140)))
     return Item("Workspace", "Workspace", [
         p_float("Gravity", 196.2)], items)
 

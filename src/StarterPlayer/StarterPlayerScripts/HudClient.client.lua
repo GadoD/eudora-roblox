@@ -407,7 +407,14 @@ local function updateObjective()
 		-- v6.3: progresso real do servidor (atributos Obj*)
 		local fase = player:GetAttribute("ObjIlha") == island.Id
 			and player:GetAttribute("ObjFase") or nil
-		if fase == "miniboss" or fase == "boss" then
+		if fase == "done" then
+			-- v6.7: chefao morto, portal do fim aberto
+			target = Vector3.new(player:GetAttribute("ObjAlvoX")
+				or island.Center[1], 4,
+				player:GetAttribute("ObjAlvoZ") or -64)
+			text = "PORTAL ABERTO! \u{2192} "
+				.. (player:GetAttribute("ObjNome") or "proximo mundo")
+		elseif fase == "miniboss" or fase == "boss" then
 			target = Vector3.new(player:GetAttribute("ObjAlvoX")
 				or island.Center[1], 4,
 				player:GetAttribute("ObjAlvoZ") or -56)
