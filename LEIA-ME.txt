@@ -1,4 +1,4 @@
-EUDORA NO ROBLOX - v4.1 (correcao da arma na mao; v4: golpe + particulas + loja)
+EUDORA NO ROBLOX - v4.2 (acerto do golpe; v4.1: arma na mao; v4: golpe + particulas + loja)
 ==============================
 
 COMO ABRIR E JOGAR (2 minutos)
@@ -21,6 +21,22 @@ CONTROLES
                        Tecla B de proposito: nao conflita com
                        Q/E/R/F/G (poderes), C (herois) nem I (itens)
 - Camera: botao direito do mouse + arrastar; zoom na rodinha.
+
+O QUE MUDOU NA V4.2 (correcao do acerto)
+------------------------------
+- O GOLPE AGORA ACERTA: antes o ataque basico so pegava numa
+  esfera pequena bem na frente do personagem -- monstro do lado
+  ou atras errava quase sempre. Agora o golpe alcanca 10 studs
+  num arco bem largo, acerta TODOS os monstros no arco de uma
+  vez, e tem mira assistida: se ninguem estiver na frente, o
+  monstro mais perto leva o golpe mesmo assim.
+- Projetil (cajado/violao e poderes de tiro) sai mirado no
+  monstro mais perto e nao atravessa mais o alvo sem acertar;
+  no impacto respinga em quem estiver colado.
+- Poderes de area maiores (R/E de area, drenar, avanco e a
+  assinatura G alcancam mais longe).
+- Confirmacao do acerto: numero de dano, flash branco no
+  monstro e um empurraozinho pra tras.
 
 O QUE MUDOU NA V4.1 (correcao)
 ------------------------------

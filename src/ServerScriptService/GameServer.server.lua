@@ -579,15 +579,99 @@ local function damageMonster(model, amount, attacker)
 			crit and Color3.fromRGB(255, 90, 60) or Color3.fromRGB(255, 235, 170), crit)
 		particleBurst(info.Root.Position + Vector3.new(0, 1, 0),
 			Color3.fromRGB(255, 200, 110), crit and 26 or 14, 13, 0.42, 0.55)
+		-- flash branco rapido pra confirmar o acerto (v4.2)
+		if info.Color then
+			info.FlashToken = (info.FlashToken or 0) + 1
+			local token = info.FlashToken
+			info.Root.Color = Color3.fromRGB(255, 255, 255)
+			task.delay(0.12, function()
+				if info.FlashToken == token and info.Root.Parent then
+					info.Root.Color = info.Color
+				end
+			end)
+		end
+		-- empurraozinho pra longe de quem bateu (v4.2)
+		local char = attacker and attacker.Character
+		local aroot = char and char:FindFirstChild("HumanoidRootPart")
+		if aroot then
+			local away = info.Root.Position - aroot.Position
+			away = Vector3.new(away.X, 0, away.Z)
+			if away.Magnitude > 0.1 then
+				info.Root.AssemblyLinearVelocity =
+					away.Unit * (crit and 22 or 14) + Vector3.new(0, 6, 0)
+			end
+		end
 	end
 end
 
+-- Distancia no chao (ignora altura): monstro grande/voador nao escapa
+-- do golpe so por estar mais alto que o jogador. (v4.2)
+local function flatDist(a, b)
+	local dx, dz = a.X - b.X, a.Z - b.Z
+	return math.sqrt(dx * dx + dz * dz)
+end
+
 local function aoeDamage(player, center, radius, amount)
+	local hits = 0
 	for model, info in pairs(monsters) do
-		if info.Root and (info.Root.Position - center).Magnitude <= radius then
+		if info.Root and info.Humanoid.Health > 0
+			and flatDist(info.Root.Position, center) <= radius
+			and math.abs(info.Root.Position.Y - center.Y) <= 10 + radius * 0.5 then
 			damageMonster(model, amount, player)
+			hits = hits + 1
 		end
 	end
+	return hits
+end
+
+local function nearestMonster(position, maxDist)
+	local best, bestDist = nil, maxDist
+	for model, info in pairs(monsters) do
+		if info.Root and info.Humanoid.Health > 0 then
+			local dist = flatDist(info.Root.Position, position)
+			if dist < bestDist then
+				best, bestDist = model, dist
+			end
+		end
+	end
+	return best, bestDist
+end
+
+-- Golpe basico corpo a corpo (v4.2): antes era uma esfera de raio 6
+-- a 4 studs na frente -- monstro do lado/atras errava sempre, e o
+-- clique nao vira o personagem pro alvo. Agora: alcance 10, arco
+-- bem largo (dot > -0.2, ~200 graus) acertando TODOS no arco, e se
+-- ninguem estiver no arco, o monstro mais perto ate 11 studs leva
+-- o golpe mesmo assim (mira assistida).
+local MELEE_RANGE = 10
+local function meleeDamage(player, root, amount)
+	local look = root.CFrame.LookVector
+	look = Vector3.new(look.X, 0, look.Z)
+	if look.Magnitude < 0.01 then
+		look = Vector3.new(0, 0, -1)
+	end
+	look = look.Unit
+	local hits = 0
+	for model, info in pairs(monsters) do
+		if info.Root and info.Humanoid.Health > 0 then
+			local to = info.Root.Position - root.Position
+			local dist = flatDist(info.Root.Position, root.Position)
+			local dot = dist > 0.1
+				and (Vector3.new(to.X, 0, to.Z).Unit:Dot(look)) or 1
+			if dist <= MELEE_RANGE and (dot > -0.2 or dist <= 4.5) then
+				damageMonster(model, amount, player)
+				hits = hits + 1
+			end
+		end
+	end
+	if hits == 0 then
+		local model = nearestMonster(root.Position, 11)
+		if model then
+			damageMonster(model, amount, player)
+			hits = 1
+		end
+	end
+	return hits
 end
 
 local function fireProjectile(player, hero, damage, speed, color, size)
@@ -605,7 +689,32 @@ local function fireProjectile(player, hero, damage, speed, color, size)
 	part.Anchored = false
 	part.Massless = true
 	part.CFrame = root.CFrame * CFrame.new(0, 0.5, -2)
-	part.AssemblyLinearVelocity = root.CFrame.LookVector * speed
+	-- Mira assistida (v4.2): o clique nao vira o personagem, entao o
+	-- projetil sai na direcao do monstro mais perto a ate 65 studs
+	-- na metade da frente; sem alvo, vai pra onde o heroi olha.
+	local direction = root.CFrame.LookVector
+	local lookFlat = Vector3.new(direction.X, 0, direction.Z)
+	local bestModel, bestScore = nil, -1
+	for model, info in pairs(monsters) do
+		if info.Root and info.Humanoid.Health > 0 then
+			local to = info.Root.Position - root.Position
+			local dist = flatDist(info.Root.Position, root.Position)
+			if dist <= 65 and dist > 0.1 and lookFlat.Magnitude > 0.01 then
+				local dot = Vector3.new(to.X, 0, to.Z).Unit:Dot(lookFlat.Unit)
+				if dot > -0.1 then
+					local score = dot - dist / 130
+					if score > bestScore then
+						bestModel, bestScore = model, score
+					end
+				end
+			end
+		end
+	end
+	if bestModel and monsters[bestModel] then
+		local target = monsters[bestModel].Root.Position + Vector3.new(0, 0.5, 0)
+		direction = (target - part.Position).Unit
+	end
+	part.AssemblyLinearVelocity = direction * speed
 	part.Parent = Workspace
 	-- rastro de particulas do projetil
 	local trailEmitter = Instance.new("ParticleEmitter")
@@ -622,20 +731,38 @@ local function fireProjectile(player, hero, damage, speed, color, size)
 	trailEmitter.Parent = part
 	particleBurst(part.Position, color, 12, 8, 0.45, 0.45, 0)
 	local hit = false
-	part.Touched:Connect(function(other)
+	local function explode(at)
 		if hit then
 			return
 		end
-		local model = other:FindFirstAncestorOfClass("Model")
-		if model and monsters[model] then
-			hit = true
-			damageMonster(model, damage, player)
-			effectSphere(part.Position, 3, color)
-			particleBurst(part.Position, color, 30, 17, 0.5, 0.65)
+		hit = true
+		effectSphere(at, 3.5, color)
+		particleBurst(at, color, 30, 17, 0.5, 0.65)
+		-- respingo: quem estiver colado no impacto tambem leva (v4.2)
+		aoeDamage(player, at, 5, damage)
+		if part.Parent then
 			part:Destroy()
 		end
+	end
+	part.Touched:Connect(function(other)
+		local model = other:FindFirstAncestorOfClass("Model")
+		if model and monsters[model] then
+			explode(part.Position)
+		end
 	end)
-	task.delay(2.5, function()
+	-- Checagem manual de proximidade (v4.2): a 75-95 studs/s o
+	-- Touched sozinho atravessava o monstro sem registrar.
+	task.spawn(function()
+		local started = os.clock()
+		while not hit and part.Parent and os.clock() - started < 2.5 do
+			local model, dist = nearestMonster(part.Position, 4.5)
+			if model and monsters[model]
+				and math.abs(monsters[model].Root.Position.Y - part.Position.Y) <= 6 then
+				explode(part.Position)
+				break
+			end
+			task.wait(0.03)
+		end
 		if part.Parent then
 			part:Destroy()
 		end
@@ -673,10 +800,10 @@ local function usePower(player, powerIndex)
 	animateAttack(player, hero, power)
 
 	if power.Kind == "melee" then
-		local center = root.Position + root.CFrame.LookVector * 4
-		effectSphere(center, 4, color)
+		local center = root.Position + root.CFrame.LookVector * 5
+		effectSphere(center, 5, color)
 		particleBurst(center, color, 22, 15, 0.48, 0.5)
-		aoeDamage(player, center, 6, damage)
+		meleeDamage(player, root, damage)
 	elseif power.Kind == "projectile" then
 		fireProjectile(player, hero, damage, 90, color, 1.1)
 	elseif power.Kind == "burst" then
@@ -686,10 +813,10 @@ local function usePower(player, powerIndex)
 			end)
 		end
 	elseif power.Kind == "aoe" then
-		effectSphere(root.Position, 11, color)
-		shockwaveRing(root.Position, 12, color)
+		effectSphere(root.Position, 14, color)
+		shockwaveRing(root.Position, 15, color)
 		particleBurst(root.Position + Vector3.new(0, 1.5, 0), color, 55, 22, 0.6, 0.8)
-		aoeDamage(player, root.Position, 12, damage)
+		aoeDamage(player, root.Position, 15, damage)
 	elseif power.Kind == "heal" then
 		humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + humanoid.MaxHealth * 0.35)
 		effectSphere(root.Position, 5, Color3.fromRGB(120, 255, 160))
@@ -698,12 +825,12 @@ local function usePower(player, powerIndex)
 		damageNumber(root.Position, humanoid.MaxHealth * 0.35,
 			Color3.fromRGB(130, 255, 170), false)
 	elseif power.Kind == "drain" then
-		effectSphere(root.Position, 10, color)
-		shockwaveRing(root.Position, 11, color)
+		effectSphere(root.Position, 13, color)
+		shockwaveRing(root.Position, 14, color)
 		particleBurst(root.Position + Vector3.new(0, 1.5, 0), color, 50, 19, 0.58, 0.85, 4)
 		local before = 0
 		for model, info in pairs(monsters) do
-			if info.Root and (info.Root.Position - root.Position).Magnitude <= 12 then
+			if info.Root and flatDist(info.Root.Position, root.Position) <= 15 then
 				before = before + 1
 				damageMonster(model, damage, player)
 			end
@@ -714,14 +841,14 @@ local function usePower(player, powerIndex)
 		root.CFrame = root.CFrame + root.CFrame.LookVector * 18
 		effectSphere(root.Position, 4, color)
 		particleBurst(root.Position + Vector3.new(0, 1.5, 0), color, 36, 14, 0.55, 0.65, 0)
-		aoeDamage(player, root.Position, 7, damage)
+		aoeDamage(player, root.Position, 10, damage)
 	elseif power.Kind == "signature" then
-		effectSphere(root.Position, 20, color)
-		shockwaveRing(root.Position, 21, color)
+		effectSphere(root.Position, 24, color)
+		shockwaveRing(root.Position, 25, color)
 		particleBurst(root.Position + Vector3.new(0, 2.5, 0), color, 130, 30, 0.75, 1.15, -6)
 		particleBurst(root.Position + Vector3.new(0, 6, 0),
 			Color3.fromRGB(255, 255, 255), 45, 18, 0.6, 0.9, -10)
-		aoeDamage(player, root.Position, 22, damage)
+		aoeDamage(player, root.Position, 26, damage)
 		for i = 1, 5 do
 			task.delay(i * 0.12, function()
 				fireProjectile(player, hero, damage / 3, 80, color, 1.4)
@@ -966,6 +1093,7 @@ local function makeMonster(name, position, color, hp, damage, xp, gold, scale, i
 	local info = {
 		Humanoid = humanoid, Root = root, Damage = damage, XP = xp, Gold = gold,
 		IslandId = islandId, Kind = kind, LastHitBy = nil, Home = position, AttackCooldown = 0,
+		Color = color,
 	}
 	monsters[model] = info
 	humanoid.Died:Connect(function()
