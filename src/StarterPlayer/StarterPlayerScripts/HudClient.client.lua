@@ -1,4 +1,4 @@
--- HudClient.client.lua (LocalScript em StarterPlayerScripts) - v6.2 equipados visiveis
+-- HudClient.client.lua (LocalScript em StarterPlayerScripts) - v6.4 roleta da Forja corrigida
 -- HUD opaca e simples: barras HP/mana/XP, nivel, ouro, poderes com
 -- recarga, escolha de heroi (tecla C) e inventario (tecla I).
 
@@ -382,6 +382,7 @@ local PORTAL_POS_CLIENT = {
 	Vector3.new(-68, 4, 88), Vector3.new(68, 4, 88), Vector3.new(-17, 4, 112),
 	Vector3.new(17, 4, 112),
 }
+local objectiveCache = nil
 local function updateObjective()
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -392,10 +393,55 @@ local function updateObjective()
 	if pos.X > 300 then
 		local idx = math.clamp(math.floor(pos.X / 600 + 0.5), 1, #Data.Islands)
 		local island = Data.Islands[idx]
-		target = Vector3.new(island.Center[1], 4, -56)
-		text = "Mundo " .. idx .. " " .. island.Name
-			.. ": siga o caminho ate o FIM e derrote o chefao "
-			.. island.BossName .. " no portao!"
+		-- v6.3: progresso real do servidor (atributos Obj*)
+		local fase = player:GetAttribute("ObjIlha") == island.Id
+			and player:GetAttribute("ObjFase") or nil
+		if fase == "miniboss" or fase == "boss" then
+			target = Vector3.new(player:GetAttribute("ObjAlvoX")
+				or island.Center[1], 4,
+				player:GetAttribute("ObjAlvoZ") or -56)
+			local nome = player:GetAttribute("ObjNome") or island.BossName
+			text = fase == "boss"
+				and ("CHEFÃO no fim do caminho: derrote " .. nome
+					.. " pra desbloquear o proximo mundo!")
+				or ("Derrote o mini-chefe " .. nome
+					.. "! Depois vem o chefao " .. island.BossName .. ".")
+		elseif fase == "monsters" then
+			local mortes = player:GetAttribute("ObjMortes") or 0
+			local meta = player:GetAttribute("ObjMeta") or 8
+			-- seta pro monstro vivo mais perto (scan com cache de 0,5s)
+			local now = os.clock()
+			if not objectiveCache or objectiveCache.Island ~= island.Id
+				or now - objectiveCache.At > 0.5 then
+				local bestPos, bestDist = nil, math.huge
+				for _, model in ipairs(workspace:GetChildren()) do
+					if model:IsA("Model") and model.Name == island.MonsterName then
+						local mroot = model:FindFirstChild("HumanoidRootPart")
+						local mhum = model:FindFirstChildOfClass("Humanoid")
+						if mroot and mhum and mhum.Health > 0
+							and math.abs(mroot.Position.X - island.Center[1]) < 80 then
+							local d = (mroot.Position - pos).Magnitude
+							if d < bestDist then
+								bestDist, bestPos = d, mroot.Position
+							end
+						end
+					end
+				end
+				objectiveCache = { Island = island.Id, At = now, Pos = bestPos }
+			end
+			target = objectiveCache.Pos
+				or Vector3.new(island.Center[1], 4, -20)
+			text = "Mundo " .. idx .. " " .. island.Name .. " - Monstros: "
+				.. mortes .. "/" .. meta .. " -> mini-chefe "
+				.. island.MiniBossName .. ". Mate os " .. island.MonsterName
+				.. " do caminho (siga a seta)!"
+		else
+			target = Vector3.new(island.Center[1], 4, -20)
+			text = "Mundo " .. idx .. " " .. island.Name
+				.. ": mate os monstros do caminho reto. Depois do mini-chefe "
+				.. island.MiniBossName .. " vem o chefao "
+				.. island.BossName .. " no fim!"
+		end
 	elseif level < 3 then
 		target = Vector3.new(0, 4, -95)
 		text = "Derrote os goblins no campo ao NORTE da praca (siga a seta). "
@@ -539,7 +585,27 @@ strokeOf(invPanel, GOLD, 2)
 label(invPanel, "Inventario (I fecha)", UDim2.new(0, 16, 0, 10), UDim2.new(1, -70, 0, 28), 21)
 closeButton(invPanel)
 local invBonus = label(invPanel, "Bonus total equipado: nenhum ainda",
-	UDim2.new(0, 16, 0, 40), UDim2.new(1, -32, 0, 24), 16, Color3.fromRGB(160, 255, 190))
+	UDim2.new(0, 16, 0, 40), UDim2.new(1, -248, 0, 24), 16, Color3.fromRGB(160, 255, 190))
+-- v6.3: 1 clique equipa o melhor de cada espaco, sem ler nada
+local equipBestBtn = Instance.new("TextButton")
+equipBestBtn.Name = "EquiparMelhores"
+equipBestBtn.Position = UDim2.new(1, -224, 0, 34)
+equipBestBtn.Size = UDim2.new(0, 208, 0, 30)
+equipBestBtn.BackgroundColor3 = Color3.fromRGB(46, 160, 80)
+equipBestBtn.BorderSizePixel = 0
+equipBestBtn.Text = "EQUIPAR MELHORES"
+equipBestBtn.TextColor3 = WHITE
+equipBestBtn.Font = Enum.Font.GothamBold
+equipBestBtn.TextSize = 16
+equipBestBtn.ZIndex = 7
+equipBestBtn.Parent = invPanel
+local ebc = Instance.new("UICorner")
+ebc.CornerRadius = UDim.new(0, 8)
+ebc.Parent = equipBestBtn
+strokeOf(equipBestBtn, Color3.fromRGB(160, 255, 190), 2)
+equipBestBtn.MouseButton1Click:Connect(function()
+	V6ActionRemote:FireServer("equipBestItems")
+end)
 
 -- area EQUIPADO: 1 cartao por espaco, clique no cartao desequipa
 local equippedBox = frame(invPanel, "EquipadoBox", UDim2.new(0, 12, 0, 68),
@@ -1185,32 +1251,72 @@ wheel.Position = UDim2.new(0.5, 0, 0.5, 6)
 wheel.Size = UDim2.new(0, 184, 0, 184)
 wheel.BackgroundColor3 = DARK
 wheel.BorderSizePixel = 0
+wheel.ClipsDescendants = true
 wheel.ZIndex = 6
 wheel.Parent = wheelBox
 local wheelCorner = Instance.new("UICorner")
 wheelCorner.CornerRadius = UDim.new(0.5, 0)
 wheelCorner.Parent = wheel
-strokeOf(wheel, GOLD, 3)
+-- CORRECAO v6.4: antes cada segmento era um retangulo ancorado no
+-- centro e girado no proprio eixo; os 8 ficavam empilhados no mesmo
+-- lugar e so o ultimo (Ancestral) aparecia, com a roda vazia.
+-- Agora cada segmento fica dentro de um suporte do tamanho da roda,
+-- ancorado e girado em torno do CENTRO da roda: o segmento nasce no
+-- topo (apontando pra cima) e o suporte o leva pro seu setor de 45
+-- graus. Tamanhos fixos em pixels, sem nenhum layout interferindo.
+local SEG_ABBR = { "Com", "Inc", "Rar", "Epi", "Mit", "Len", "Gal", "Anc" }
+local function wheelHolder(name, angle, zIndex)
+	local holder = Instance.new("Frame")
+	holder.Name = name
+	holder.AnchorPoint = Vector2.new(0.5, 0.5)
+	holder.Position = UDim2.new(0.5, 0, 0.5, 0)
+	holder.Size = UDim2.new(0, 184, 0, 184)
+	holder.BackgroundTransparency = 1
+	holder.BorderSizePixel = 0
+	holder.Rotation = angle
+	holder.ZIndex = zIndex
+	holder.Parent = wheel
+	return holder
+end
+-- cada fatia e montada com faixas que estreitam pro centro, pra
+-- imitar o setor de 45 graus sem um segmento cobrir o vizinho
+local SEG_BANDS = {
+	{ Y = 3, H = 24, W = 66 }, { Y = 27, H = 20, W = 50 },
+	{ Y = 47, H = 20, W = 34 }, { Y = 67, H = 25, W = 18 },
+}
 for tier, rarity in ipairs(Data.Rarities) do
 	local segColor = Color3.fromRGB(rarity.Color[1], rarity.Color[2], rarity.Color[3])
-	local seg = Instance.new("Frame")
-	seg.Name = "Seg" .. tier
-	seg.AnchorPoint = Vector2.new(0, 0.5)
-	seg.Position = UDim2.new(0.5, 0, 0.5, 0)
-	seg.Size = UDim2.new(0, 88, 0, 62)
-	seg.BackgroundColor3 = segColor
-	seg.BorderSizePixel = 0
-	seg.Rotation = (tier - 1) * 45
-	seg.ZIndex = 6
-	seg.Parent = wheel
-	local segCorner = Instance.new("UICorner")
-	segCorner.CornerRadius = UDim.new(0, 18)
-	segCorner.Parent = seg
-	strokeOf(seg, DARK, 2)
-	local segLabel = label(seg, string.sub(rarity.Name, 1, 4),
-		UDim2.new(0, 34, 0, 20), UDim2.new(0, 52, 0, 22), 13, DARK)
+	local holder = wheelHolder("SegHolder" .. tier, (tier - 1) * 45, 6)
+	for bandIndex, band in ipairs(SEG_BANDS) do
+		local seg = Instance.new("Frame")
+		seg.Name = "Seg" .. tier .. "_" .. bandIndex
+		seg.AnchorPoint = Vector2.new(0.5, 0)
+		seg.Position = UDim2.new(0.5, 0, 0, band.Y)
+		seg.Size = UDim2.new(0, band.W, 0, band.H)
+		seg.BackgroundColor3 = segColor
+		seg.BorderSizePixel = 0
+		seg.ZIndex = 6
+		seg.Parent = holder
+		if bandIndex == 1 then
+			local segCorner = Instance.new("UICorner")
+			segCorner.CornerRadius = UDim.new(0, 20)
+			segCorner.Parent = seg
+		end
+	end
+end
+-- rotulos por cima de todos os segmentos, perto da borda da roda
+for tier, rarity in ipairs(Data.Rarities) do
+	local holder = wheelHolder("SegLabelHolder" .. tier, (tier - 1) * 45, 7)
+	local darkText = tier ~= 3 and tier ~= 4 and tier ~= 5
+	local segLabel = label(holder, SEG_ABBR[tier] or string.sub(rarity.Name, 1, 3),
+		UDim2.new(0.5, -28, 0, 12), UDim2.new(0, 56, 0, 20), 14,
+		darkText and DARK or WHITE)
+	segLabel.TextXAlignment = Enum.TextXAlignment.Center
+	segLabel.TextStrokeTransparency = 0.35
 	segLabel.ZIndex = 7
 end
+-- aro dourado por cima das bordas dos segmentos
+strokeOf(wheel, GOLD, 3)
 local hub = shape(wheelBox, 76, 82, 60, 60, PANEL, 0, 30)
 hub.ZIndex = 8
 strokeOf(hub, GOLD, 3)
@@ -1249,46 +1355,94 @@ local spinResultLabel = label(forgePanel, "Pecas equipadas somam dano na sua arm
 spinResultLabel.ZIndex = 6
 spinResultLabel.TextWrapped = true
 
+-- v6.3: roleta travada do clique ate a roda parar (~3s no total).
+-- Cliques durante o giro sao ignorados, o botao desabilita e so existe
+-- UM tween por vez (antes os tweens se cancelavam e abria instantaneo).
 local wheelSpinning = false
+local spinToken = 0
+local spinStartedAt = 0
+local spinTween = nil
+local SPIN_MIN_SECONDS = 3.0
+
+local function setSpinButton(spinning)
+	spinButton.Active = not spinning
+	spinButton.AutoButtonColor = not spinning
+	spinButton.BackgroundColor3 = spinning
+		and Color3.fromRGB(90, 95, 110) or Color3.fromRGB(70, 160, 90)
+	spinButton.Text = spinning and "GIRANDO..." or "GIRAR A ROLETA"
+end
+
+local function unlockSpin(token)
+	if token ~= spinToken then return end
+	wheelSpinning = false
+	spinTween = nil
+	setSpinButton(false)
+end
+
 spinButton.MouseButton1Click:Connect(function()
 	if wheelSpinning then return end
 	wheelSpinning = true
-	spinButton.Text = "GIRANDO..."
+	spinToken += 1
+	local token = spinToken
+	spinStartedAt = os.clock()
+	setSpinButton(true)
 	spinResultLabel.Text = "Girando a roleta..."
-	-- giro de antecipacao; o premio (V6Result) manda a parada final
-	local anticipation = TweenService:Create(wheel,
-		TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-		{ Rotation = wheel.Rotation + 540 })
-	anticipation:Play()
+	spinResultLabel.TextColor3 = Color3.fromRGB(255, 235, 170)
+	-- giro de antecipacao (um tween so; a parada final cancela este)
+	spinTween = TweenService:Create(wheel,
+		TweenInfo.new(SPIN_MIN_SECONDS, Enum.EasingStyle.Quad,
+			Enum.EasingDirection.InOut),
+		{ Rotation = wheel.Rotation + 1080 })
+	spinTween:Play()
 	V6ActionRemote:FireServer("spin")
-	task.delay(4, function()
-		if wheelSpinning then -- sem premio (ex.: sem ouro): destrava
-			wheelSpinning = false
-			spinButton.Text = "GIRAR A ROLETA"
+	task.delay(6, function()
+		if wheelSpinning and token == spinToken then
+			-- sem premio (ex.: sem ouro): destrava e avisa
+			if spinTween then spinTween:Cancel() end
+			unlockSpin(token)
+			spinResultLabel.Text = "Nao girou (ouro insuficiente?). Tente de novo!"
 		end
 	end)
 end)
 
 local function spinWheelToTier(tier, prize)
-	-- segmento do tier aponta pra direita em (tier-1)*45; ponteiro e no
-	-- topo (-90). Gira 3 voltas e desacelera ate alinhar no ponteiro.
+	if not wheelSpinning then
+		-- premio sem giro (craft/admin): so mostra, nao mexe na roda
+		spinResultLabel.Text = "Voce ganhou: " .. prize.Name .. " "
+			.. prize.Rarity .. " (+" .. (prize.Power or 0)
+			.. " dano) - equipe na lista abaixo!"
+		spinResultLabel.TextColor3 = rarityColor(prize.Rarity)
+		uiBurst(rarityColor(prize.Rarity), 24)
+		return
+	end
+	local token = spinToken
+	-- a revelacao so acontece depois de ~3s de giro, desacelerando
+	local elapsed = os.clock() - spinStartedAt
+	local settleSeconds = math.max(0.9, SPIN_MIN_SECONDS - elapsed)
+	if spinTween then spinTween:Cancel() end
 	local current = wheel.Rotation
-	local target = -90 - (tier - 1) * 45
-	while target < current + 1080 do
+	-- v6.4: o segmento do tier 1 nasce no topo (angulo 0) e cada tier
+	-- soma 45 graus no sentido horario; pra parar sob o ponteiro do
+	-- topo, a roda gira o contrario: -(tier - 1) * 45 (mod 360).
+	local target = -(tier - 1) * 45
+	while target < current + 720 do
 		target += 360
 	end
-	local tween = TweenService:Create(wheel,
-		TweenInfo.new(2.6, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
+	spinTween = TweenService:Create(wheel,
+		TweenInfo.new(settleSeconds, Enum.EasingStyle.Quart,
+			Enum.EasingDirection.Out),
 		{ Rotation = target })
-	tween:Play()
-	tween.Completed:Connect(function()
-		wheelSpinning = false
-		spinButton.Text = "GIRAR A ROLETA"
-		spinResultLabel.Text = "Voce ganhou: " .. prize.Name .. " " .. prize.Rarity
-			.. " (+" .. (prize.Power or 0) .. " dano) - equipe na lista abaixo!"
+	spinTween.Completed:Connect(function(playbackState)
+		if playbackState ~= Enum.PlaybackState.Completed then return end
+		if token ~= spinToken then return end
+		unlockSpin(token)
+		spinResultLabel.Text = "Voce ganhou: " .. prize.Name .. " "
+			.. prize.Rarity .. " (+" .. (prize.Power or 0)
+			.. " dano) - equipe na lista abaixo!"
 		spinResultLabel.TextColor3 = rarityColor(prize.Rarity)
 		uiBurst(rarityColor(prize.Rarity), 24)
 	end)
+	spinTween:Play()
 end
 
 local SKILL_ICONS = {
@@ -1346,6 +1500,11 @@ local function renderV6()
 
 	-- Pets e ovos
 	clearRows(petsScroll)
+	rowButton(petsScroll, "pet", GREEN, "EQUIPAR MELHORES PETS",
+		"Um clique: equipa os 3 pets mais fortes, sem ler nada!",
+		Color3.fromRGB(160, 255, 190), function()
+			V6ActionRemote:FireServer("equipBestPets")
+		end, { Badge = "1 CLIQUE", BadgeColor = GREEN, Highlight = true })
 	sectionLabel(petsScroll, "Ovos: compre, choque e equipe ate 3 pets:")
 	local eggColors = {
 		Color3.fromRGB(255, 230, 200), Color3.fromRGB(150, 215, 255),
@@ -1462,6 +1621,11 @@ local function renderV6()
 		spinInfoLabel.TextColor3 = Color3.fromRGB(255, 215, 110)
 	end
 	clearRows(forgeScroll)
+	rowButton(forgeScroll, "sword", GREEN, "EQUIPAR MELHORES PECAS",
+		"Um clique: equipa a peca mais forte de cada espaco, sem ler nada!",
+		Color3.fromRGB(160, 255, 190), function()
+			V6ActionRemote:FireServer("equipBestParts")
+		end, { Badge = "1 CLIQUE", BadgeColor = GREEN, Highlight = true })
 	local partsTotal = 0
 	for _, slotDef in ipairs(Data.PartSlots) do
 		local p = v6State.EquippedParts[slotDef.Slot]
@@ -1541,13 +1705,21 @@ local spinLabel = label(gui, "", UDim2.new(0.5, -300, 0.32, 0), UDim2.new(0, 600
 	Color3.fromRGB(255, 235, 170))
 spinLabel.TextXAlignment = Enum.TextXAlignment.Center
 spinLabel.TextStrokeTransparency = 0.3
-V6ResultRemote.OnClientEvent:Connect(function(kind, prize)
+V6ResultRemote.OnClientEvent:Connect(function(kind, prize, source)
 	if type(prize) ~= "table" then return end
 	local color = rarityColor(prize.Rarity)
 	if kind == "part" then
-		-- a roda gira e para no segmento da raridade ganha
+		-- a roda gira e para no segmento da raridade ganha (so no giro;
+		-- craft mostra o premio sem empilhar animacao na roda)
 		if not forgePanel.Visible then forgePanel.Visible = true end
-		spinWheelToTier(prize.Tier or 1, prize)
+		if source == "combine" and not wheelSpinning then
+			spinResultLabel.Text = "Craft pronto: " .. prize.Name .. " "
+				.. prize.Rarity .. " (+" .. (prize.Power or 0) .. " dano)!"
+			spinResultLabel.TextColor3 = color
+			uiBurst(color, 24)
+		else
+			spinWheelToTier(prize.Tier or 1, prize)
+		end
 	elseif kind == "pet" then
 		task.spawn(function()
 			for i = 1, 10 do

@@ -1,5 +1,45 @@
-EUDORA NO ROBLOX - v6.2 (ver o que esta equipado: area EQUIPADO + selos)
+EUDORA NO ROBLOX - v6.4 (roleta da Forja corrigida)
 ==============================
+
+O QUE MUDOU NA V6.4
+--------------------------------------------
+- ROLETA DA FORJA (K) CONSERTADA: a roda estava vazia, so com um
+  pedaco creme escrito "Ance" no meio. Os 8 segmentos estavam
+  empilhados no mesmo lugar. Agora a roda aparece cheia, com as
+  8 fatias nas cores das raridades (Comum cinza, Incomum verde,
+  Raro azul, Epico roxo, Mitico rosa, Lendario dourado, Galactico
+  ciano, Ancestral branco-dourado), nome abreviado em cada fatia
+  (Com, Inc, Rar, Epi, Mit, Len, Gal, Anc) e o ponteiro vermelho
+  no topo. Ao girar, a roda para com a fatia da raridade ganha
+  embaixo do ponteiro. A trava de giro da v6.3 continua: clicar
+  varias vezes nao empilha giros.
+
+
+O QUE MUDOU NA V6.3
+--------------------------------------------
+- BOTAO "EQUIPAR MELHORES" (1 clique, sem ler nada):
+  * Inventario (I): botao verde no topo equipa o melhor item de
+    cada espaco (arma, armadura, anel, botas, reliquia) e avisa o
+    ganho, ex.: "Equipou 2 itens melhores (+5 dano +2 defesa)".
+  * Forja (K): "EQUIPAR MELHORES PECAS" equipa a peca mais forte
+    de cada espaco.
+  * Pets (P): "EQUIPAR MELHORES PETS" equipa os 3 pets mais fortes.
+- PROGRESSO DO MUNDO NA TELA: dentro de um mundo, o objetivo agora
+  mostra "Monstros: 3/8 -> mini-chefe" com a seta apontando pro
+  monstro vivo mais perto; depois "Derrote o mini-chefe!" e
+  "CHEFÃO no fim do caminho!", com seta e distancia ate eles.
+  A cada monstro morto aparece "Monstros: X/8 - faltam Y".
+  Pra passar de mundo: mate 8 monstros, depois o mini-chefe, depois
+  o chefao no fim do caminho; o proximo mundo desbloqueia no portal
+  da vila (vale pra todo mundo que estiver no mundo, nao so pra quem
+  deu o ultimo golpe).
+- ANTI-TRAVAMENTO: se o mini-chefe/chefao for empurrado pra fora do
+  caminho ou cair da ilha, ele volta sozinho (a fase nao fica presa)
+  e monstro perdido teleporta de volta pra casa.
+- ROLETA TRAVADA DURANTE O GIRO: clicar varias vezes em GIRAR nao
+  empilha mais giros nem abre instantaneo. O botao desabilita
+  ("GIRANDO..."), a roda gira ~3 segundos desacelerando e so entao
+  revela a peca; o servidor tambem tem cooldown de giro.
 
 O QUE MUDOU NA V6.2 (ver o que esta equipado)
 ---------------------------------------------

@@ -1214,14 +1214,62 @@ local function spawnIslandMonster(island, kind)
 	local center = Vector3.new(island.Center[1], island.Center[2], island.Center[3])
 	local offset = Vector3.new(math.random(-8, 8), 4, math.random(-52, 34))
 	if kind == "miniboss" or kind == "event" then
-		makeMonster(island.MiniBossName, center + Vector3.new(0, 5, -18), colorOf(island.MonsterColor),
+		return makeMonster(island.MiniBossName, center + Vector3.new(0, 5, -18), colorOf(island.MonsterColor),
 			island.BaseHP * 6, island.BaseDamage * 1.8, island.XP * 5, island.Gold * 5, 1.7, island.Id, kind)
 	elseif kind == "boss" then
-		makeMonster(island.BossName, center + Vector3.new(0, 6, -56), colorOf(island.MonsterColor),
+		return makeMonster(island.BossName, center + Vector3.new(0, 6, -56), colorOf(island.MonsterColor),
 			island.BaseHP * 16, island.BaseDamage * 2.6, island.XP * 14, island.Gold * 14, 2.4, island.Id, "boss")
 	else
-		makeMonster(island.MonsterName, center + offset, colorOf(island.MonsterColor),
+		return makeMonster(island.MonsterName, center + offset, colorOf(island.MonsterColor),
 			island.BaseHP, island.BaseDamage, island.XP, island.Gold, 1, island.Id, "monster")
+	end
+end
+
+-- v6.3: quem esta dentro do mundo (pra objetivo/desbloqueio em grupo)
+local function playersInIsland(island)
+	local present = {}
+	for _, player in ipairs(Players:GetPlayers()) do
+		local root = player.Character
+			and player.Character:FindFirstChild("HumanoidRootPart")
+		if root and math.abs(root.Position.X - island.Center[1]) < 80
+			and math.abs(root.Position.Z) < 90 then
+			table.insert(present, player)
+		end
+	end
+	return present
+end
+
+-- v6.3: progresso do mundo vai pro cliente em atributos (o painel de
+-- objetivo mostra "Monstros: 3/8" e a seta aponta pro alvo certo)
+local function syncObjective(player, island)
+	local state = islandState[island.Id]
+	if not state then return end
+	local target = Vector3.new(island.Center[1], 4, -56)
+	local name = island.BossName
+	if state.Phase == "miniboss" then
+		name = island.MiniBossName
+		local model = state.MinibossModel
+		local root = model and model:FindFirstChild("HumanoidRootPart")
+		if root then target = root.Position end
+	elseif state.Phase == "boss" then
+		local model = state.BossModel
+		local root = model and model:FindFirstChild("HumanoidRootPart")
+		if root then target = root.Position end
+	else
+		name = island.MonsterName
+	end
+	player:SetAttribute("ObjIlha", island.Id)
+	player:SetAttribute("ObjFase", state.Phase)
+	player:SetAttribute("ObjMortes", state.Kills)
+	player:SetAttribute("ObjMeta", KILLS_FOR_MINIBOSS)
+	player:SetAttribute("ObjAlvoX", target.X)
+	player:SetAttribute("ObjAlvoZ", target.Z)
+	player:SetAttribute("ObjNome", name)
+end
+
+local function syncObjectivePresent(island)
+	for _, player in ipairs(playersInIsland(island)) do
+		syncObjective(player, island)
 	end
 end
 
@@ -1241,33 +1289,95 @@ onIslandKill = function(islandId, kind, killer)
 		state.Kills = state.Kills + 1
 		if state.Kills >= KILLS_FOR_MINIBOSS then
 			state.Phase = "miniboss"
-			spawnIslandMonster(island, "miniboss")
-			if killer then
-				toast(killer, "Mini-chefe apareceu: " .. island.MiniBossName .. "!")
+			state.MinibossModel = spawnIslandMonster(island, "miniboss")
+			for _, player in ipairs(playersInIsland(island)) do
+				toast(player, "Mini-chefe apareceu: " .. island.MiniBossName
+					.. "! Siga a seta do objetivo!")
 			end
 		else
 			spawnIslandMonster(island, "monster")
+			if killer then
+				toast(killer, "Monstros: " .. state.Kills .. "/"
+					.. KILLS_FOR_MINIBOSS .. " - faltam "
+					.. (KILLS_FOR_MINIBOSS - state.Kills)
+					.. " pro mini-chefe " .. island.MiniBossName)
+			end
 		end
 	elseif kind == "miniboss" then
+		state.MinibossModel = nil
 		state.Phase = "boss"
-		spawnIslandMonster(island, "boss")
-		if killer then
-			toast(killer, "CHEFÃO: " .. island.BossName .. "!")
+		state.BossModel = spawnIslandMonster(island, "boss")
+		for _, player in ipairs(playersInIsland(island)) do
+			toast(player, "CHEFÃO no fim do caminho: " .. island.BossName
+				.. "! Derrote ele pra desbloquear o proximo mundo!")
 		end
 	elseif kind == "boss" then
-		if killer then
+		state.BossModel = nil
+		-- desbloqueia pra TODOS que estao no mundo (nao so quem deu o
+		-- ultimo golpe) e pro matador, mesmo se ele tiver saido
+		local rewarded = {}
+		for _, player in ipairs(playersInIsland(island)) do
+			rewarded[player] = true
+			v6OnBossKill(player, islandId)
+			toast(player, island.Name .. " limpa! Proximo mundo "
+				.. "desbloqueado no portal da vila.")
+		end
+		if killer and not rewarded[killer] then
 			v6OnBossKill(killer, islandId)
+			toast(killer, island.Name .. " limpa! Proximo mundo "
+				.. "desbloqueado no portal da vila.")
 		end
 		state.Phase = "monsters"
 		state.Kills = 0
-		if killer then
-			toast(killer, island.Name .. " limpa! Proximo mundo desbloqueado no portal da vila.")
-		end
 		for _ = 1, 5 do
 			spawnIslandMonster(island, "monster")
 		end
 	end
+	syncObjectivePresent(island)
+	if killer then syncObjective(killer, island) end
 end
+
+-- v6.3: vigia anti-travamento. Se o mini-chefe/chefao sumir (empurrado
+-- pra fora do caminho, caiu da ilha) a fase NAO fica presa: ele volta.
+-- Monstro longe demais/caiu: teleporta de volta pra casa.
+task.spawn(function()
+	while true do
+		task.wait(1)
+		for model, info in pairs(monsters) do
+			local root = info.Root
+			if root and root.Parent and info.Humanoid.Health > 0 then
+				local island = info.IslandId and islandById(info.IslandId)
+				local center = island
+					and Vector3.new(island.Center[1], 4, 0) or VILLAGE_FIELD
+				if root.Position.Y < -10
+					or flatDist(root.Position, center) > 115 then
+					root.AssemblyLinearVelocity = Vector3.zero
+					root.CFrame = CFrame.new(info.Home)
+				end
+			end
+		end
+		for _, island in ipairs(Data.Islands) do
+			local state = islandState[island.Id]
+			local alive = { monster = 0, miniboss = 0, boss = 0 }
+			for _, info in pairs(monsters) do
+				if info.IslandId == island.Id and alive[info.Kind] ~= nil
+					and info.Humanoid.Health > 0 then
+					alive[info.Kind] = alive[info.Kind] + 1
+				end
+			end
+			if state.Phase == "miniboss" and alive.miniboss == 0 then
+				state.MinibossModel = spawnIslandMonster(island, "miniboss")
+			elseif state.Phase == "boss" and alive.boss == 0 then
+				state.BossModel = spawnIslandMonster(island, "boss")
+			elseif state.Phase == "monsters" and alive.monster == 0 then
+				for _ = 1, 5 do
+					spawnIslandMonster(island, "monster")
+				end
+			end
+			syncObjectivePresent(island)
+		end
+	end
+end)
 
 -- monstros iniciais: campo da vila + cada ilha
 local function spawnVillageMonster()
@@ -2146,6 +2256,129 @@ local function doRebirth(player)
 		.. (rebirths * 50) .. "% dano e ouro permanentes. Pets mantidos!")
 end
 
+
+-- v6.3: EQUIPAR MELHORES (1 clique, sem ler nada)
+local function itemScore(item)
+	local st = item.Stats or {}
+	local rarity = Data.RarityByName[item.Rarity]
+	local tier = rarity and rarity.Tier or 1
+	return (st.Damage or item.Bonus or 0) * 3 + (st.Defense or 0) * 2.5
+		+ (st.Health or 0) * 0.35 + (st.Mana or 0) * 0.25
+		+ (st.Speed or 0) * 4 + tier * 0.001
+end
+
+local function equipBestItems(player)
+	local state = playerState[player]
+	local best, before = {}, { Damage = 0, Defense = 0, Health = 0, Mana = 0, Speed = 0 }
+	for _, item in ipairs(state.Items) do
+		if item.Kind == "equip" then
+			if item.Equipped then
+				local st = item.Stats or {}
+				for key in pairs(before) do before[key] += st[key] or 0 end
+			end
+			local cur = best[item.Slot]
+			if not cur or itemScore(item) > itemScore(cur) then
+				best[item.Slot] = item
+			end
+		end
+	end
+	local changed, after = 0, { Damage = 0, Defense = 0, Health = 0, Mana = 0, Speed = 0 }
+	for _, item in ipairs(state.Items) do
+		if item.Kind == "equip" then
+			local shouldEquip = best[item.Slot] == item
+			if shouldEquip and not item.Equipped then changed += 1 end
+			item.Equipped = shouldEquip
+			if shouldEquip then
+				local st = item.Stats or {}
+				for key in pairs(after) do after[key] += st[key] or 0 end
+			end
+		end
+	end
+	recalcStats(player)
+	InventoryRemote:FireClient(player, state.Items)
+	if changed == 0 then
+		toast(player, "Ja esta com os MELHORES itens equipados!")
+	else
+		local parts = {}
+		local labels = { Damage = "dano", Defense = "defesa", Health = "HP",
+			Mana = "mana", Speed = "veloc." }
+		for _, key in ipairs({ "Damage", "Defense", "Health", "Mana", "Speed" }) do
+			local d = after[key] - before[key]
+			if d ~= 0 then
+				table.insert(parts, (d > 0 and "+" or "") .. d .. " " .. labels[key])
+			end
+		end
+		toast(player, "Equipou " .. changed .. " item(ns) melhor(es)!"
+			.. (#parts > 0 and " (" .. table.concat(parts, " ") .. ")" or ""))
+	end
+end
+
+local function equipBestParts(player)
+	local state = playerState[player]
+	local best, before = {}, 0
+	for _, part in pairs(state.EquippedParts or {}) do
+		before += part.Power or 0
+	end
+	for _, part in ipairs(state.Parts) do
+		local cur = best[part.Slot]
+		if not cur or (part.Power or 0) > (cur.Power or 0)
+			or ((part.Power or 0) == (cur.Power or 0)
+				and (part.Tier or 1) > (cur.Tier or 1)) then
+			best[part.Slot] = part
+		end
+	end
+	local changed, after = 0, 0
+	for slot, part in pairs(best) do
+		if state.EquippedParts[slot] ~= part then changed += 1 end
+		state.EquippedParts[slot] = part
+		after += part.Power or 0
+	end
+	recalcStats(player)
+	if changed == 0 then
+		toast(player, "Ja esta com as MELHORES pecas equipadas (+" .. after .. " dano)!")
+	else
+		toast(player, "Equipou " .. changed .. " peca(s) melhor(es)! Dano das pecas: +"
+			.. before .. " -> +" .. after)
+	end
+end
+
+local PET_KIND_WEIGHT = { Damage = 1.2, Gold = 1, XP = 1, Health = 0.8,
+	Mana = 0.8, Speed = 0.7 }
+local function petScore(pet)
+	local perTier = 1
+	for _, petType in ipairs(Data.PetTypes) do
+		if petType.Name == pet.Name then perTier = petType.BonusPerTier end
+	end
+	return ((pet.Bonus or 0) / perTier)
+		* (PET_KIND_WEIGHT[pet.BonusKind] or 1) + (pet.Tier or 1) * 0.001
+end
+
+local function equipBestPets(player)
+	local state = playerState[player]
+	local sorted = {}
+	for _, pet in ipairs(state.Pets) do table.insert(sorted, pet) end
+	table.sort(sorted, function(a, b) return petScore(a) > petScore(b) end)
+	local changed = 0
+	for i, pet in ipairs(sorted) do
+		local shouldEquip = i <= 3
+		if shouldEquip and not pet.Equipped then changed += 1 end
+		pet.Equipped = shouldEquip
+	end
+	rebuildPets(player)
+	recalcStats(player)
+	if #sorted == 0 then
+		toast(player, "Nenhum pet ainda. Choque um ovo aqui no painel Pets (P)!")
+	elseif changed == 0 then
+		toast(player, "Ja esta com os 3 MELHORES pets equipados!")
+	else
+		local names = {}
+		for i = 1, math.min(3, #sorted) do
+			table.insert(names, sorted[i].Name .. " " .. sorted[i].Rarity)
+		end
+		toast(player, "Melhores pets equipados: " .. table.concat(names, ", ") .. "!")
+	end
+end
+
 V6ActionRemote.OnServerEvent:Connect(function(player, action, arg)
 	local state = playerState[player]
 	if not state or type(action) ~= "string" then return end
@@ -2204,6 +2437,12 @@ V6ActionRemote.OnServerEvent:Connect(function(player, action, arg)
 		rebuildPets(player)
 		recalcStats(player)
 	elseif action == "spin" then
+		-- v6.3: cooldown no servidor - clicar mil vezes nao empilha giros
+		if os.clock() < (state.SpinCooldownUntil or 0) then
+			toast(player, "Roleta girando... espera a roda parar!")
+			return
+		end
+		state.SpinCooldownUntil = os.clock() + 3.4
 		local now = os.time()
 		if now >= (state.FreeSpinAt or 0) then
 			state.FreeSpinAt = now + FREE_SPIN_SECONDS
@@ -2213,7 +2452,7 @@ V6ActionRemote.OnServerEvent:Connect(function(player, action, arg)
 		end
 		local part = rollPart()
 		table.insert(state.Parts, part)
-		V6ResultRemote:FireClient(player, "part", part)
+		V6ResultRemote:FireClient(player, "part", part, "spin")
 		toast(player, "Roleta: " .. part.Name .. " " .. part.Rarity
 			.. " (+" .. part.Power .. " dano) - equipe na Forja (K)")
 	elseif action == "equipPart" and type(arg) == "number" and state.Parts[arg] then
@@ -2264,7 +2503,7 @@ V6ActionRemote.OnServerEvent:Connect(function(player, action, arg)
 		}
 		table.insert(state.Parts, newPart)
 		recalcStats(player)
-		V6ResultRemote:FireClient(player, "part", newPart)
+		V6ResultRemote:FireClient(player, "part", newPart, "combine")
 		toast(player, "Craft: fundiu 3x " .. part.Rarity .. " em "
 			.. newPart.Name .. " " .. newPart.Rarity .. "!")
 	elseif action == "buySkill" and type(arg) == "string" then
@@ -2289,6 +2528,12 @@ V6ActionRemote.OnServerEvent:Connect(function(player, action, arg)
 				break
 			end
 		end
+	elseif action == "equipBestItems" then
+		equipBestItems(player)
+	elseif action == "equipBestParts" then
+		equipBestParts(player)
+	elseif action == "equipBestPets" then
+		equipBestPets(player)
 	elseif action == "rebirth" then
 		doRebirth(player)
 	else
@@ -2667,9 +2912,14 @@ AdminRemote.OnServerEvent:Connect(function(player, action, arg)
 		end
 		toast(player, "ADM: " .. killed .. " monstros proximos derrotados!")
 	elseif action == "spin" then
+		if os.clock() < (state.SpinCooldownUntil or 0) then
+			toast(player, "ADM: roleta girando, espera parar.")
+			return
+		end
+		state.SpinCooldownUntil = os.clock() + 3.4
 		local part = rollPart()
 		table.insert(state.Parts, part)
-		V6ResultRemote:FireClient(player, "part", part)
+		V6ResultRemote:FireClient(player, "part", part, "spin")
 		v6Sync(player)
 		toast(player, "ADM: giro gratis: " .. part.Name .. " "
 			.. part.Rarity .. " (+" .. part.Power .. " dano)")
